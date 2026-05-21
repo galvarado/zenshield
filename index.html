@@ -1,0 +1,2271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23073B4C'/><text x='16' y='22' font-family='system-ui,sans-serif' font-weight='900' font-size='16' text-anchor='middle' fill='white'>Z</text><circle cx='24' cy='24' r='4' fill='%236FB65A'/></svg>">
+  <title>ZenShield – AI Data Protection</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            zen: {
+              900: '#051E26',
+              800: '#073B4C',
+              700: '#0A4F66',
+              600: '#0D6480',
+              50:  '#F0F9FF',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    /* Gauge */
+    .gauge-circle {
+      fill: none;
+      stroke-width: 12;
+      stroke-linecap: round;
+      transform-origin: center;
+      transform: rotate(-90deg);
+    }
+    .gauge-bg   { stroke: #e2e8f0; }
+    .gauge-fill { transition: stroke-dashoffset 1.5s cubic-bezier(.4,0,.2,1); }
+
+    /* Score bar */
+    .score-bar { transition: width 1.3s cubic-bezier(.4,0,.2,1); }
+
+    /* Chat panel */
+    .chat-panel { transition: transform .3s cubic-bezier(.4,0,.2,1), box-shadow .3s ease; }
+    .chat-panel.open   { transform: translateX(0);    box-shadow: -12px 0 48px rgba(7,59,76,.1); }
+    .chat-panel.closed { transform: translateX(100%); box-shadow: none; }
+
+    /* Typing */
+    @keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+    .typing-dot { animation: blink 1.4s infinite; display:inline-block; }
+    .typing-dot:nth-child(2) { animation-delay:.2s; }
+    .typing-dot:nth-child(3) { animation-delay:.4s; }
+
+    /* Card fade in (once, on load) */
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(8px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .fade-up { animation: fadeUp .4s ease both; }
+
+    /* Sidebar nav */
+    .nav-item { transition: background .12s, color .12s; }
+    .nav-item.active { background: rgba(255,255,255,.12); color: #fff; }
+    .nav-item:not(.active):hover { background: rgba(255,255,255,.06); }
+
+    /* Tool card */
+    .tool-card { transition: box-shadow .2s, transform .15s; }
+    .tool-card:hover { box-shadow: 0 4px 20px rgba(7,59,76,.1); transform: translateY(-1px); }
+
+    /* Table row */
+    tbody tr { transition: background .1s; }
+    tbody tr:hover { background: #f8fafc; }
+
+    /* Status dot (static, no animation) */
+    .dot-ok   { background: #16a34a; }
+    .dot-warn { background: #d97706; }
+    .dot-crit { background: #dc2626; }
+
+    /* AI button pulse — solo para el indicador del chat */
+    @keyframes ai-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .55; transform: scale(1.35); }
+    }
+    .ai-pulse { animation: ai-pulse 2s ease-in-out infinite; }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 min-h-screen" x-data="app()" x-init="init()">
+
+  <!-- ═══════════════════════════════════════════════
+       SIDEBAR
+  ═══════════════════════════════════════════════ -->
+  <aside class="fixed left-0 top-0 h-full w-60 bg-[#073B4C] flex flex-col z-30">
+
+    <!-- Logo -->
+    <div class="px-4 py-5 border-b border-white/10 flex-shrink-0">
+      <div class="bg-white rounded-xl px-3 py-3 flex items-center justify-center">
+      <img src="ZenShield-Logo-Stacked.png" alt="ZenShield" style="height:72px; width:auto; max-width:100%; display:block; margin:0 auto;" />
+      </div>
+      <div class="mt-2.5 text-center"><span class="inline-block text-[11px] font-semibold tracking-widest uppercase" style="color:#6FB65A; letter-spacing:.18em">AI Data Protection</span></div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="flex-1 overflow-y-auto py-3 px-2.5 space-y-0.5">
+      <template x-for="item in navItems" :key="item.id">
+        <button
+          @click="activePage = item.id"
+          :class="activePage === item.id ? 'active' : ''"
+          class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/60 font-medium text-left"
+        >
+          <span class="w-4 text-center opacity-70 flex-shrink-0" x-text="item.icon"></span>
+          <span x-text="item.label"></span>
+          <span
+            x-show="item.badge"
+            class="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums"
+            :class="item.badgeColor || 'bg-white/15 text-white/70'"
+            x-text="item.badge"
+          ></span>
+        </button>
+      </template>
+    </nav>
+
+    <!-- Tool health strip -->
+    <div class="px-3 py-3 border-t border-white/10 flex-shrink-0">
+      <p class="text-[10px] font-semibold text-white/30 uppercase tracking-wider mb-2 px-1">Herramientas</p>
+      <div class="space-y-1">
+        <template x-for="t in tools" :key="t.id">
+          <div class="flex items-center gap-2.5 px-2 py-1 rounded">
+            <div class="w-1.5 h-1.5 rounded-full flex-shrink-0" :class="t.dotClass"></div>
+            <span class="text-xs text-white/50 flex-1 truncate" x-text="t.shortName"></span>
+            <span class="text-[10px] font-semibold" :class="t.statusText === 'OK' ? 'text-green-400' : t.statusText === 'Advertencia' ? 'text-amber-400' : 'text-red-400'" x-text="t.statusText"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- User -->
+    <div class="px-4 py-3 border-t border-white/10 flex items-center gap-3 flex-shrink-0">
+      <div class="w-8 h-8 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">JZ</div>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold text-white/80 truncate">Jaime Guzman</p>
+        <p class="text-xs text-white/35 truncate">Administrador</p>
+      </div>
+      <button class="text-white/30 hover:text-white/60 transition flex-shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ═══════════════════════════════════════════════
+       MAIN
+  ═══════════════════════════════════════════════ -->
+  <main class="ml-60 min-h-screen flex flex-col">
+
+    <!-- Top bar -->
+    <header class="sticky top-0 bg-white z-20 px-6 py-3.5 flex items-center gap-4 border-b border-slate-200">
+      <div class="flex-1 min-w-0">
+        <h1 class="text-base font-bold text-slate-900" x-text="navItems.find(n=>n.id===activePage)?.label"></h1>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Actualizado: <span x-text="lastUpdate"></span>
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-green-500 ml-1.5 mb-0.5"></span>
+        </p>
+        <p class="text-xs font-bold mt-1" style="color:#6FB65A; letter-spacing:.08em">AI DATA PROTECTION</p>
+      </div>
+
+      <div class="relative hidden md:block">
+        <svg class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input type="text" placeholder="Buscar asset, job, alerta..." class="pl-8 pr-4 py-2 text-sm border border-slate-200 rounded-lg bg-slate-50 w-64 focus:outline-none focus:border-slate-400 focus:bg-white transition text-slate-700 placeholder-slate-400" />
+      </div>
+
+      <button class="relative p-2 rounded-lg hover:bg-slate-100 transition text-slate-400 hover:text-slate-600">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+        <span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-500 rounded-full"></span>
+      </button>
+
+      <button
+        onclick="zsOpenChat()"
+        class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[#073B4C] text-white hover:bg-[#0A4F66] transition"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-1"/></svg>
+        ZenShield AI
+        <span class="w-2 h-2 rounded-full bg-[#6FB65A] ai-pulse"></span>
+      </button>
+    </header>
+
+    <!-- Dashboard page -->
+    <div x-show="activePage === 'dashboard'" class="flex-1 p-6 space-y-5">
+
+      <!-- ── Row 1: Score + KPI Cards ── -->
+      <div class="grid grid-cols-12 gap-5">
+
+        <!-- Protection Score -->
+        <div class="col-span-12 lg:col-span-4 bg-white rounded-xl border border-slate-200 p-6 fade-up" style="animation-delay:.05s">
+          <div class="flex items-start justify-between mb-5">
+            <div>
+              <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Score de Protección</p>
+              <p class="text-xs text-slate-400 mt-0.5">Evaluación global · Hoy</p>
+            </div>
+            <span class="text-xs font-semibold text-green-700 bg-green-50 border border-green-100 px-2 py-1 rounded-md">+3 pts</span>
+          </div>
+
+          <div class="flex flex-col items-center">
+            <div class="relative w-40 h-40">
+              <svg class="w-full h-full" viewBox="0 0 160 160">
+                <circle class="gauge-circle gauge-bg" cx="80" cy="80" r="64"/>
+                <circle class="gauge-circle gauge-fill" cx="80" cy="80" r="64"
+                  stroke-dasharray="402"
+                  :stroke-dashoffset="402 - (402 * score / 100)"
+                  :stroke="score >= 80 ? '#16a34a' : score >= 60 ? '#d97706' : '#dc2626'"
+                />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-4xl font-black text-slate-900 tabular-nums" x-text="score"></span>
+                <span class="text-xs text-slate-400 -mt-0.5">/ 100</span>
+                <span class="text-[11px] font-bold mt-1.5 px-2 py-0.5 rounded"
+                  :class="score>=80 ? 'text-green-700 bg-green-50' : score>=60 ? 'text-amber-700 bg-amber-50' : 'text-red-700 bg-red-50'"
+                  x-text="score>=80 ? 'BUENO' : score>=60 ? 'REGULAR' : 'CRÍTICO'"
+                ></span>
+              </div>
+            </div>
+
+            <div class="w-full mt-5 space-y-3">
+              <template x-for="cat in categories" :key="cat.name">
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs text-slate-600 flex items-center gap-1.5">
+                      <span x-text="cat.icon"></span><span x-text="cat.name"></span>
+                    </span>
+                    <span class="text-xs font-semibold tabular-nums"
+                      :class="cat.score>=80 ? 'text-green-700' : cat.score>=60 ? 'text-amber-600' : 'text-red-600'"
+                      x-text="cat.score + '%'"
+                    ></span>
+                  </div>
+                  <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full score-bar"
+                      :style="'width:' + cat.score + '%; background-color:' + (cat.score>=80 ? '#16a34a' : cat.score>=60 ? '#d97706' : '#dc2626')"
+                    ></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="col-span-12 lg:col-span-8 grid grid-cols-2 gap-5">
+          <template x-for="(kpi, i) in kpiCards" :key="kpi.label">
+            <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between fade-up" :style="'animation-delay:' + (.1 + i*.05) + 's'">
+              <div class="flex items-start justify-between">
+                <div class="p-2 rounded-lg bg-slate-100">
+                  <span class="text-lg leading-none" x-text="kpi.icon"></span>
+                </div>
+                <span class="text-xs font-semibold px-2 py-1 rounded-md tabular-nums"
+                  :class="kpi.trend > 0 ? 'text-green-700 bg-green-50' : kpi.trend < 0 ? 'text-red-600 bg-red-50' : 'text-slate-500 bg-slate-100'"
+                  x-text="(kpi.trend > 0 ? '↑ +' : kpi.trend < 0 ? '↓ ' : '') + Math.abs(kpi.trend) + (kpi.trendUnit || '%')"
+                ></span>
+              </div>
+              <div class="mt-4">
+                <p class="text-2xl font-black text-slate-900 tabular-nums" x-text="kpi.value"></p>
+                <p class="text-sm text-slate-600 font-medium mt-0.5" x-text="kpi.label"></p>
+                <p class="text-xs text-slate-400 mt-1" x-text="kpi.sub"></p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+
+      <!-- ── AI Intelligence Row ── -->
+      <div class="grid grid-cols-12 gap-5 fade-up" style="animation-delay:.22s">
+
+        <!-- Predictive Risk Score -->
+        <div class="col-span-12 lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-sm">⚡</span>
+              <p class="text-sm font-bold text-slate-800">Riesgo Predictivo</p>
+            </div>
+            <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">IA · próx. 72h–14d</span>
+          </div>
+          <div class="p-5 space-y-4">
+            <template x-for="risk in predictiveRisks" :key="risk.label">
+              <div>
+                <div class="flex items-start justify-between mb-2">
+                  <div class="flex-1 pr-3">
+                    <p class="text-xs font-semibold text-slate-700" x-text="risk.label"></p>
+                    <p class="text-[10px] text-slate-400 mt-0.5" x-text="risk.horizon"></p>
+                  </div>
+                  <div class="text-right flex-shrink-0">
+                    <p class="text-lg font-black tabular-nums"
+                      :class="risk.pct >= 70 ? 'text-red-600' : risk.pct >= 40 ? 'text-amber-600' : 'text-green-600'"
+                      x-text="risk.pct + '%'"></p>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                      :class="risk.pct >= 70 ? 'bg-red-50 text-red-700' : risk.pct >= 40 ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'"
+                      x-text="risk.pct >= 70 ? 'Alto' : risk.pct >= 40 ? 'Moderado' : 'Bajo'"></span>
+                  </div>
+                </div>
+                <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full score-bar"
+                    :style="'width:' + risk.pct + '%; background:' + (risk.pct >= 70 ? '#dc2626' : risk.pct >= 40 ? '#d97706' : '#16a34a')"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+            <p class="text-[10px] text-slate-400">Modelo entrenado con historial de 90 días · actualizado hace 15 min</p>
+          </div>
+        </div>
+
+        <!-- Restore Confidence Score -->
+        <div class="col-span-12 lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-sm">🔄</span>
+              <p class="text-sm font-bold text-slate-800">Restore Confidence</p>
+            </div>
+            <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">Simulación IA</span>
+          </div>
+          <div class="p-5">
+            <!-- Score gauge compact -->
+            <div class="flex items-center gap-5 mb-4">
+              <div class="relative w-24 h-24 flex-shrink-0">
+                <svg class="w-full h-full" viewBox="0 0 96 96">
+                  <circle class="gauge-circle gauge-bg" cx="48" cy="48" r="38"/>
+                  <circle class="gauge-circle gauge-fill" cx="48" cy="48" r="38"
+                    stroke-dasharray="238"
+                    :stroke-dashoffset="238 - (238 * restoreScore / 100)"
+                    :stroke="restoreScore >= 80 ? '#16a34a' : restoreScore >= 60 ? '#d97706' : '#dc2626'"
+                  />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="text-2xl font-black text-slate-900 tabular-nums" x-text="restoreScore"></span>
+                  <span class="text-[9px] text-slate-400">/100</span>
+                </div>
+              </div>
+              <div class="flex-1">
+                <p class="text-sm font-bold text-slate-800">Score de Restauración</p>
+                <p class="text-xs text-slate-500 mt-1">Probabilidad de éxito en restore ante un incidente real, basado en integridad de los puntos de recuperación.</p>
+                <p class="text-[10px] text-slate-400 mt-2">Último restore test: <span class="font-semibold text-slate-600">14 May · 3/4 OK</span></p>
+              </div>
+            </div>
+            <!-- Breakdown -->
+            <div class="space-y-2">
+              <template x-for="rc in restoreConfidence" :key="rc.label">
+                <div class="flex items-center gap-3">
+                  <span class="text-[11px] text-slate-500 w-28 flex-shrink-0" x-text="rc.label"></span>
+                  <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full"
+                      :style="'width:' + rc.pct + '%; background:' + (rc.pct >= 80 ? '#16a34a' : rc.pct >= 60 ? '#d97706' : '#dc2626')"></div>
+                  </div>
+                  <span class="text-[11px] font-semibold w-8 text-right tabular-nums"
+                    :class="rc.pct >= 80 ? 'text-green-700' : rc.pct >= 60 ? 'text-amber-600' : 'text-red-600'"
+                    x-text="rc.pct + '%'"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cost & Capacity Intelligence -->
+        <div class="col-span-12 lg:col-span-4 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-sm">💰</span>
+              <p class="text-sm font-bold text-slate-800">Costo &amp; Capacidad</p>
+            </div>
+            <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">Eficiencia IA</span>
+          </div>
+          <div class="divide-y divide-slate-50">
+            <template x-for="metric in capacityMetrics" :key="metric.label">
+              <div class="px-5 py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs" x-text="metric.icon"></span>
+                  <span class="text-xs text-slate-600" x-text="metric.label"></span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold text-slate-800 tabular-nums" x-text="metric.value"></span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                    :class="metric.trend === 'good' ? 'text-green-700 bg-green-50' : metric.trend === 'warn' ? 'text-amber-700 bg-amber-50' : 'text-red-700 bg-red-50'"
+                    x-text="metric.delta"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ── Row 2: Tool Cards ── -->
+      <div class="fade-up" style="animation-delay:.25s">
+        <div class="flex items-center justify-between mb-3">
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Herramientas conectadas</p>
+          <button class="text-xs text-[#073B4C] font-medium hover:underline">Ver detalle →</button>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <template x-for="tool in tools" :key="tool.id">
+            <div class="tool-card bg-white rounded-xl border border-slate-200 p-4 cursor-pointer" @click="selectedTool = tool">
+              <div class="flex items-start justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-2xl leading-none" x-text="tool.icon"></span>
+                  <div>
+                    <p class="text-sm font-bold text-slate-800 leading-tight" x-text="tool.name"></p>
+                    <p class="text-[11px] text-slate-400 mt-0.5" x-text="tool.type"></p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-1 rounded-md"
+                  :class="tool.statusText==='OK' ? 'text-green-700 bg-green-50' : tool.statusText==='Advertencia' ? 'text-amber-700 bg-amber-50' : 'text-red-700 bg-red-50'"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" :class="tool.dotClass"></span>
+                  <span x-text="tool.statusText"></span>
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 mb-3">
+                <template x-for="m in tool.metrics" :key="m.label">
+                  <div class="bg-slate-50 rounded-lg px-2.5 py-2">
+                    <p class="text-xs font-bold text-slate-800 tabular-nums" x-text="m.value"></p>
+                    <p class="text-[10px] text-slate-400 mt-0.5" x-text="m.label"></p>
+                  </div>
+                </template>
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-[10px] text-slate-400">Cobertura</span>
+                  <span class="text-[10px] font-semibold text-slate-600 tabular-nums" x-text="tool.coverage + '%'"></span>
+                </div>
+                <div class="h-1 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full score-bar"
+                    :style="'width:' + tool.coverage + '%; background-color:' + (tool.coverage>=80 ? '#16a34a' : tool.coverage>=60 ? '#d97706' : '#dc2626')"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ── Row 3: Jobs chart + Alertas ── -->
+      <div class="grid grid-cols-12 gap-5">
+
+        <div class="col-span-12 lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 fade-up" style="animation-delay:.3s">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <p class="text-sm font-bold text-slate-800">Historial de Jobs</p>
+              <p class="text-xs text-slate-400 mt-0.5">Resultados por herramienta</p>
+            </div>
+            <div class="flex gap-0.5 bg-slate-100 rounded-lg p-0.5">
+              <template x-for="r in ['24h','7d','30d']" :key="r">
+                <button
+                  @click="jobRange = r; updateJobsChart()"
+                  :class="jobRange === r ? 'bg-white shadow-sm text-slate-800 font-semibold' : 'text-slate-400 hover:text-slate-600'"
+                  class="px-3 py-1.5 rounded-md text-xs font-medium transition"
+                  x-text="r"
+                ></button>
+              </template>
+            </div>
+          </div>
+          <div class="h-52"><canvas id="jobsChart"></canvas></div>
+          <div class="flex gap-5 mt-3 justify-center">
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-green-500/70 inline-block"></span><span class="text-xs text-slate-500">Exitoso</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400/80 inline-block"></span><span class="text-xs text-slate-500">Advertencia</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-red-400/70 inline-block"></span><span class="text-xs text-slate-500">Fallido</span></div>
+          </div>
+        </div>
+
+        <!-- Alertas -->
+        <div class="col-span-12 lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 fade-up" style="animation-delay:.35s">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <p class="text-sm font-bold text-slate-800">Alertas Activas</p>
+              <p class="text-xs text-slate-400 mt-0.5">Ordenadas por prioridad</p>
+            </div>
+            <span class="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 px-2 py-1 rounded-md" x-text="alerts.filter(a=>!a.resolved).length + ' activas'"></span>
+          </div>
+          <div class="space-y-2 overflow-y-auto max-h-64">
+            <template x-for="alert in alerts" :key="alert.id">
+              <div
+                :class="alert.resolved ? 'opacity-40' : ''"
+                class="flex items-start gap-3 p-3 rounded-lg border border-slate-100 bg-slate-50/50"
+              >
+                <div class="w-1 self-stretch rounded-full flex-shrink-0 mt-0.5"
+                  :style="alert.level==='critical' ? 'background:#dc2626' : alert.level==='warning' ? 'background:#d97706' : 'background:#2563eb'"
+                ></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 leading-snug" x-text="alert.title"></p>
+                  <p class="text-[11px] text-slate-500 mt-0.5 leading-snug" x-text="alert.detail"></p>
+                  <p class="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1.5">
+                    <span class="font-medium" x-text="alert.tool"></span>
+                    <span class="text-slate-300">·</span>
+                    <span x-text="alert.time"></span>
+                  </p>
+                </div>
+                <button
+                  x-show="!alert.resolved"
+                  @click="alert.resolved = true"
+                  class="flex-shrink-0 text-[10px] text-slate-400 hover:text-slate-700 font-medium px-2 py-1 rounded border border-slate-200 bg-white hover:border-slate-300 transition mt-0.5"
+                >OK</button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Row 4: Capacity + Coverage ── -->
+      <div class="grid grid-cols-12 gap-5">
+
+        <div class="col-span-12 lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 fade-up" style="animation-delay:.4s">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <p class="text-sm font-bold text-slate-800">Capacidad de Almacenamiento</p>
+              <p class="text-xs text-slate-400 mt-0.5">Consumo real y proyección a 90 días</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs text-slate-500">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-[#073B4C] inline-block rounded"></span>Real</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-amber-400 inline-block rounded" style="border-top: 2px dashed #d97706; background:transparent"></span>Proyección</span>
+            </div>
+          </div>
+          <div class="h-48"><canvas id="capacityChart"></canvas></div>
+          <div class="grid grid-cols-3 gap-3 mt-4">
+            <div class="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
+              <p class="text-lg font-black text-slate-900">142 TB</p>
+              <p class="text-xs text-slate-400 mt-0.5">Usado total</p>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center border border-slate-100">
+              <p class="text-lg font-black text-slate-900">58 TB</p>
+              <p class="text-xs text-slate-400 mt-0.5">Disponible</p>
+            </div>
+            <div class="bg-red-50 rounded-lg p-3 text-center border border-red-100">
+              <p class="text-lg font-black text-red-600">~47 días</p>
+              <p class="text-xs text-slate-400 mt-0.5">Proyección límite (IA)</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-span-12 lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 fade-up" style="animation-delay:.45s">
+          <p class="text-sm font-bold text-slate-800 mb-0.5">Cobertura de Assets</p>
+          <p class="text-xs text-slate-400 mb-4">Distribución por tipo</p>
+          <div class="h-40 flex items-center justify-center">
+            <canvas id="coverageChart"></canvas>
+          </div>
+          <div class="mt-4 space-y-2">
+            <template x-for="item in coverageItems" :key="item.label">
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-sm inline-block flex-shrink-0" :style="'background:' + item.color"></span>
+                  <span class="text-slate-600" x-text="item.label"></span>
+                </div>
+                <span class="font-semibold text-slate-700 tabular-nums" x-text="item.value"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Row 5: Jobs Table ── -->
+      <div class="bg-white rounded-xl border border-slate-200 fade-up" style="animation-delay:.5s">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div>
+            <p class="text-sm font-bold text-slate-800">Jobs Recientes</p>
+            <p class="text-xs text-slate-400 mt-0.5">Últimos jobs de todas las herramientas</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none text-slate-600 cursor-pointer">
+              <option>Todas las herramientas</option>
+              <option>Veeam B&R</option><option>Veeam Kasten</option>
+              <option>Veeam M365</option><option>Veeam Azure</option><option>Dell NetWorker</option>
+            </select>
+            <select class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none text-slate-600 cursor-pointer">
+              <option>Todos los estados</option>
+              <option>Exitoso</option><option>Advertencia</option><option>Fallido</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full">
+            <thead>
+              <tr class="border-b border-slate-100">
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Estado</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Job / Asset</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Herramienta</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Inicio</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Duración</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tamaño</th>
+                <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Dedup</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-50">
+              <template x-for="job in recentJobs" :key="job.id">
+                <tr>
+                  <td class="px-5 py-3.5">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                      :class="job.status==='Exitoso' ? 'bg-green-50 text-green-700' : job.status==='Advertencia' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'"
+                    >
+                      <span x-text="job.status==='Exitoso' ? '✓' : job.status==='Advertencia' ? '!' : '✕'"></span>
+                      <span x-text="job.status"></span>
+                    </span>
+                  </td>
+                  <td class="px-5 py-3.5">
+                    <p class="text-sm font-semibold text-slate-700" x-text="job.name"></p>
+                    <p class="text-xs text-slate-400 mt-0.5" x-text="job.asset"></p>
+                  </td>
+                  <td class="px-5 py-3.5">
+                    <span class="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-1 rounded-md" x-text="job.tool"></span>
+                  </td>
+                  <td class="px-5 py-3.5 text-xs text-slate-500 tabular-nums" x-text="job.start"></td>
+                  <td class="px-5 py-3.5 text-xs font-mono text-slate-600 tabular-nums" x-text="job.duration"></td>
+                  <td class="px-5 py-3.5 text-xs font-mono text-slate-600 tabular-nums" x-text="job.size"></td>
+                  <td class="px-5 py-3.5">
+                    <span class="text-xs font-semibold text-[#073B4C] tabular-nums" x-text="job.dedup"></span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between">
+          <p class="text-xs text-slate-400">Mostrando 10 de 891 jobs hoy</p>
+          <button class="text-xs text-[#073B4C] font-medium hover:underline">Ver todos los jobs →</button>
+        </div>
+      </div>
+
+    </div><!-- /dashboard page -->
+
+    <!-- ══ AGENTE IA PAGE ══ -->
+    <div x-show="activePage === 'agente'" class="flex-1 p-6 space-y-5">
+
+      <!-- Header status bar -->
+      <div class="bg-white rounded-xl border border-slate-200 px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-[#073B4C] flex items-center justify-center">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-1"/></svg>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-slate-900">ZenShield AI Agent <span class="text-xs font-normal text-slate-400 ml-1">v1.4.2</span></p>
+            <p class="text-xs text-slate-400">Motor: liwen.ai · Runtime activo</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span class="w-2 h-2 rounded-full bg-green-500 inline-block"></span>
+            <span>Operacional</span>
+          </div>
+          <div class="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">Uptime: 99.97% (30d)</div>
+          <button class="text-xs font-semibold text-[#073B4C] border border-[#073B4C]/30 px-3 py-1.5 rounded-lg hover:bg-[#073B4C]/5 transition">Reiniciar agente</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-12 gap-5">
+
+        <!-- LEFT COLUMN -->
+        <div class="col-span-12 lg:col-span-8 space-y-5">
+
+          <!-- Modelo e inferencia -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <p class="text-sm font-bold text-slate-800">Modelo e Inferencia</p>
+              <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">liwen.ai / Inference Engine</span>
+            </div>
+            <div class="p-5 grid grid-cols-2 gap-4">
+              <div class="space-y-3">
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Modelo activo</p>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">Qwen/Qwen2.5-72B-Instruct</span>
+                    <span class="text-[10px] bg-green-50 text-green-700 border border-green-100 px-1.5 py-0.5 rounded font-semibold">Producción</span>
+                  </div>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Proveedor</p>
+                  <p class="text-sm font-semibold text-slate-700">Alibaba / Meta · via liwen.ai gateway</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Modelo de respaldo</p>
+                  <p class="text-sm text-slate-600">meta-llama/Llama-3.3-8B-Instruct (failover automático)</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Temperatura</p>
+                  <div class="flex items-center gap-2">
+                    <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full bg-[#073B4C] rounded-full" style="width:20%"></div>
+                    </div>
+                    <span class="text-xs font-mono text-slate-600">0.2</span>
+                  </div>
+                </div>
+              </div>
+              <div class="space-y-3">
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Context window</p>
+                  <p class="text-sm font-semibold text-slate-700">128,000 tokens</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Max output tokens</p>
+                  <p class="text-sm font-semibold text-slate-700">8,192 tokens</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Latencia promedio (p50)</p>
+                  <p class="text-sm font-semibold text-slate-700">1.24s</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Tokens hoy</p>
+                  <div class="flex items-center gap-2">
+                    <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full bg-[#6FB65A] rounded-full" style="width:34%"></div>
+                    </div>
+                    <span class="text-xs font-mono text-slate-600">340K / 1M</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <p class="text-xs text-slate-500">Endpoint: <code class="font-mono text-[#073B4C] bg-[#073B4C]/5 px-1.5 py-0.5 rounded text-[11px]">https://api.liwen.ai/v1/inference</code></p>
+              <select class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-600 focus:outline-none focus:border-slate-400 cursor-pointer">
+                <option selected>Qwen/Qwen2.5-72B-Instruct</option>
+                <option>Qwen/Qwen2.5-32B-Instruct</option>
+                <option>meta-llama/Llama-3.3-70B-Instruct</option>
+                <option>meta-llama/Llama-3.1-70B-Instruct</option>
+                <option>mistralai/Mixtral-8x22B-Instruct-v0.1</option>
+                <option>mistralai/Mistral-Large-Instruct-2411</option>
+                <option>deepseek-ai/DeepSeek-R1-Distill-Qwen-32B</option>
+                <option>microsoft/Phi-4</option>
+                <option>google/gemma-3-27b-it</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- MCP Servers -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <p class="text-sm font-bold text-slate-800">MCP Servers — Conexiones de datos</p>
+              <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">liwen.ai / MCP Runtime</span>
+            </div>
+            <div class="divide-y divide-slate-50">
+              <template x-for="mcp in mcpServers" :key="mcp.name">
+                <div class="px-5 py-3.5 flex items-center gap-4">
+                  <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-base" :style="'background:' + mcp.bg" x-text="mcp.icon"></div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2">
+                      <p class="text-sm font-semibold text-slate-700" x-text="mcp.name"></p>
+                      <span class="text-[10px] font-mono text-slate-400" x-text="mcp.version"></span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5" x-text="mcp.desc"></p>
+                  </div>
+                  <div class="text-right flex-shrink-0 hidden md:block">
+                    <p class="text-xs font-mono text-slate-500" x-text="mcp.calls + ' calls/h'"></p>
+                    <p class="text-[10px] text-slate-400 mt-0.5" x-text="mcp.latency + ' avg'"></p>
+                  </div>
+                  <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="mcp.ok ? 'bg-green-500' : 'bg-red-500'"></span>
+                    <span class="text-[11px] font-semibold" :class="mcp.ok ? 'text-green-700' : 'text-red-600'" x-text="mcp.ok ? 'Conectado' : 'Error'"></span>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <p class="text-xs text-slate-500">Protocolo: Model Context Protocol 1.0 · Transport: stdio + HTTP/SSE</p>
+              <button class="text-xs text-slate-500 hover:text-slate-700 font-medium transition">Agregar servidor MCP →</button>
+            </div>
+          </div>
+
+          <!-- RAG / Knowledge Base -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <p class="text-sm font-bold text-slate-800">RAG — Base de Conocimiento</p>
+              <span class="text-[10px] font-semibold text-[#073B4C] bg-[#073B4C]/5 border border-[#073B4C]/15 px-2 py-1 rounded-md">liwen.ai / RAG Engine</span>
+            </div>
+            <div class="divide-y divide-slate-50">
+              <template x-for="kb in knowledgeBases" :key="kb.name">
+                <div class="px-5 py-3.5 flex items-center gap-4">
+                  <div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0 text-base" x-text="kb.icon"></div>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-slate-700" x-text="kb.name"></p>
+                    <p class="text-xs text-slate-400 mt-0.5" x-text="kb.desc"></p>
+                  </div>
+                  <div class="text-right flex-shrink-0">
+                    <p class="text-xs font-mono text-slate-600" x-text="kb.docs"></p>
+                    <p class="text-[10px] text-slate-400 mt-0.5" x-text="kb.updated"></p>
+                  </div>
+                  <span class="text-[10px] font-semibold px-2 py-1 rounded-md flex-shrink-0"
+                    :class="kb.status === 'Activo' ? 'text-green-700 bg-green-50' : 'text-amber-700 bg-amber-50'"
+                    x-text="kb.status"></span>
+                </div>
+              </template>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <p class="text-xs text-slate-500">Embedding model: <span class="font-mono text-[11px] text-[#073B4C]">BAAI/bge-m3</span> · Vector DB: Qdrant</p>
+              <button class="text-xs text-slate-500 hover:text-slate-700 font-medium transition">Gestionar fuentes →</button>
+            </div>
+          </div>
+
+          <!-- System Prompt -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <p class="text-sm font-bold text-slate-800">System Prompt</p>
+              <button class="text-xs font-semibold text-[#073B4C] hover:underline">Editar →</button>
+            </div>
+            <div class="p-5">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 font-mono text-xs text-slate-600 leading-relaxed max-h-40 overflow-y-auto">
+                Eres ZenShield AI, el agente inteligente de protección de datos de ZenGroup. Tienes acceso en tiempo real a métricas, jobs, alertas y estado de las siguientes herramientas: Veeam Backup &amp; Replication, Veeam Kasten (K10), Veeam for Microsoft 365, Veeam for Azure, Veeam ONE y Dell NetWorker.<br><br>
+                Tu objetivo es ayudar al equipo de operaciones a entender el estado de sus respaldos, identificar riesgos y recomendar acciones concretas. Responde siempre en español, con datos precisos y recomendaciones accionables. Prioriza los problemas por impacto al negocio. Cuando no tengas datos suficientes, indícalo claramente.
+              </div>
+              <div class="flex items-center justify-between mt-3">
+                <p class="text-xs text-slate-400">Tokens del system prompt: <span class="font-mono font-semibold text-slate-600">284</span></p>
+                <div class="flex gap-2">
+                  <button class="text-xs text-slate-500 border border-slate-200 px-2.5 py-1 rounded-lg hover:bg-slate-50 transition">Historial de versiones</button>
+                  <button class="text-xs font-semibold text-[#073B4C] border border-[#073B4C]/30 px-2.5 py-1 rounded-lg hover:bg-[#073B4C]/5 transition">Guardar cambios</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="col-span-12 lg:col-span-4 space-y-5">
+
+          <!-- liwen.ai status -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100">
+              <p class="text-sm font-bold text-slate-800">liwen.ai Platform</p>
+              <p class="text-xs text-slate-400 mt-0.5">Motor de IA como servicio</p>
+            </div>
+            <div class="p-4 space-y-3">
+              <template x-for="svc in liwenServices" :key="svc.name">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="svc.ok ? 'bg-green-500' : 'bg-red-500'"></span>
+                    <span class="text-xs text-slate-600" x-text="svc.name"></span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400 font-mono" x-text="svc.metric"></span>
+                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                      :class="svc.ok ? 'text-green-700 bg-green-50' : 'text-red-600 bg-red-50'"
+                      x-text="svc.ok ? 'OK' : 'Error'"></span>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50">
+              <p class="text-[10px] text-slate-400">Región: <span class="font-semibold text-slate-600">us-east-1</span> · SLA: <span class="font-semibold text-green-700">99.9%</span></p>
+            </div>
+          </div>
+
+          <!-- Métricas de uso -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100">
+              <p class="text-sm font-bold text-slate-800">Uso del agente — 30 días</p>
+            </div>
+            <div class="p-4 space-y-3">
+              <template x-for="m in agentMetrics" :key="m.label">
+                <div>
+                  <div class="flex justify-between mb-1.5">
+                    <span class="text-xs text-slate-600" x-text="m.label"></span>
+                    <span class="text-xs font-semibold text-slate-800 tabular-nums" x-text="m.value"></span>
+                  </div>
+                  <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full bg-[#073B4C]" :style="'width:' + m.pct + '%'"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Seguridad y acceso -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100">
+              <p class="text-sm font-bold text-slate-800">Seguridad y Acceso</p>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <template x-for="sec in securityConfig" :key="sec.label">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-600" x-text="sec.label"></span>
+                  <span class="text-[11px] font-semibold" :class="sec.enabled ? 'text-green-700' : 'text-slate-400'" x-text="sec.value"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Herramientas habilitadas (tools) -->
+          <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <p class="text-sm font-bold text-slate-800">Tools del agente</p>
+              <span class="text-xs text-slate-400">8 activas</span>
+            </div>
+            <div class="p-4 space-y-2">
+              <template x-for="tool in agentTools" :key="tool.name">
+                <div class="flex items-center justify-between py-1">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm" x-text="tool.icon"></span>
+                    <span class="text-xs text-slate-700 font-medium" x-text="tool.name"></span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400" x-text="tool.scope"></span>
+                    <div class="w-7 h-4 rounded-full flex items-center px-0.5 cursor-pointer transition-colors"
+                      :class="tool.enabled ? 'bg-[#073B4C] justify-end' : 'bg-slate-200 justify-start'"
+                      @click="tool.enabled = !tool.enabled">
+                      <div class="w-3 h-3 rounded-full bg-white shadow-sm"></div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ INFRAESTRUCTURA PAGE ══ -->
+    <div x-show="activePage === 'infraestructura'" class="flex-1 p-6 space-y-5">
+
+      <!-- Tabs -->
+      <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 w-fit">
+        <button @click="infraTab='vmware'" :class="infraTab==='vmware' ? 'bg-[#073B4C] text-white' : 'text-slate-500 hover:text-slate-700'" class="px-4 py-2 rounded-lg text-sm font-semibold transition">🖥 VMware / Hyper-V</button>
+        <button @click="infraTab='openshift'" :class="infraTab==='openshift' ? 'bg-[#073B4C] text-white' : 'text-slate-500 hover:text-slate-700'" class="px-4 py-2 rounded-lg text-sm font-semibold transition">☸ OpenShift</button>
+        <button @click="infraTab='fisicos'" :class="infraTab==='fisicos' ? 'bg-[#073B4C] text-white' : 'text-slate-500 hover:text-slate-700'" class="px-4 py-2 rounded-lg text-sm font-semibold transition">▪ Físicos</button>
+        <button @click="infraTab='m365'" :class="infraTab==='m365' ? 'bg-[#073B4C] text-white' : 'text-slate-500 hover:text-slate-700'" class="px-4 py-2 rounded-lg text-sm font-semibold transition">✉ Microsoft 365</button>
+        <button @click="infraTab='azure'" :class="infraTab==='azure' ? 'bg-[#073B4C] text-white' : 'text-slate-500 hover:text-slate-700'" class="px-4 py-2 rounded-lg text-sm font-semibold transition">☁ Azure</button>
+      </div>
+
+      <!-- ── VMware / Hyper-V ── -->
+      <div x-show="infraTab === 'vmware'" class="space-y-5">
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Total VMs</p>
+            <p class="text-3xl font-black text-slate-900 mt-1">465</p>
+            <p class="text-xs text-slate-400 mt-1">3 clusters VMware · 2 hosts Hyper-V</p>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Protegidas</p>
+            <p class="text-3xl font-black text-green-600 mt-1">423</p>
+            <div class="flex items-center gap-1.5 mt-1"><div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-green-500" style="width:91%"></div></div><span class="text-xs font-semibold text-green-600">91%</span></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Sin política</p>
+            <p class="text-3xl font-black text-amber-600 mt-1">42</p>
+            <p class="text-xs text-slate-400 mt-1">Principalmente cluster DEV</p>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Jobs hoy</p>
+            <p class="text-3xl font-black text-slate-900 mt-1">312</p>
+            <p class="text-xs text-slate-400 mt-1"><span class="text-green-600 font-semibold">307 OK</span> · <span class="text-amber-500 font-semibold">4 warn</span> · <span class="text-red-500 font-semibold">1 error</span></p>
+          </div>
+        </div>
+        <div class="grid grid-cols-12 gap-5">
+          <div class="col-span-4 space-y-3">
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Clusters / Hosts</p>
+            <template x-for="cluster in infraClusters" :key="cluster.name">
+              <div class="bg-white rounded-xl border border-slate-200 p-4 cursor-pointer tool-card" @click="infraSelected = cluster">
+                <div class="flex items-start justify-between mb-3">
+                  <div><p class="text-sm font-bold text-slate-800" x-text="cluster.name"></p><p class="text-xs text-slate-400 mt-0.5" x-text="cluster.type"></p></div>
+                  <span class="text-[10px] font-semibold px-2 py-1 rounded-md" :class="cluster.ok ? 'text-green-700 bg-green-50' : 'text-amber-700 bg-amber-50'" x-text="cluster.ok ? 'Saludable' : 'Atencion'"></span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="bg-slate-50 rounded-lg p-2 text-center"><p class="text-sm font-black text-slate-800" x-text="cluster.vms"></p><p class="text-[10px] text-slate-400">VMs</p></div>
+                  <div class="bg-slate-50 rounded-lg p-2 text-center"><p class="text-sm font-black text-slate-800" x-text="cluster.protected"></p><p class="text-[10px] text-slate-400">Prot.</p></div>
+                  <div class="bg-slate-50 rounded-lg p-2 text-center"><p class="text-sm font-black" :class="cluster.issues > 0 ? 'text-amber-600' : 'text-slate-800'" x-text="cluster.issues"></p><p class="text-[10px] text-slate-400">Issues</p></div>
+                </div>
+                <div class="mt-3"><div class="h-1 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-green-500 score-bar" :style="'width:' + Math.round(cluster.protected/cluster.vms*100) + '%'"></div></div></div>
+              </div>
+            </template>
+          </div>
+          <div class="col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div><p class="text-sm font-bold text-slate-800">Inventario de VMs</p><p class="text-xs text-slate-400 mt-0.5" x-text="infraSelected ? infraSelected.name : 'Todos los clusters'"></p></div>
+              <div class="flex items-center gap-2">
+                <button @click="infraSelected = null" x-show="infraSelected" class="text-xs text-slate-400 hover:text-slate-600 transition">Limpiar filtro x</button>
+                <select class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none text-slate-600 cursor-pointer"><option>Todos los estados</option><option>Protegida</option><option>Sin politica</option><option>Error</option></select>
+              </div>
+            </div>
+            <div class="overflow-y-auto" style="max-height:440px">
+              <table class="w-full">
+                <thead class="sticky top-0 bg-white border-b border-slate-100">
+                  <tr>
+                    <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">VM / Estado</th>
+                    <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Cluster</th>
+                    <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Ultimo backup</th>
+                    <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">RPO</th>
+                    <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tamano</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-50">
+                  <template x-for="vm in (infraSelected ? infraVMs.filter(v=>v.cluster===infraSelected.name) : infraVMs)" :key="vm.name">
+                    <tr class="hover:bg-slate-50 transition">
+                      <td class="px-5 py-3">
+                        <div class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full flex-shrink-0" :class="vm.status==='OK' ? 'bg-green-500' : vm.status==='Warning' ? 'bg-amber-400' : vm.status==='Error' ? 'bg-red-500' : 'bg-slate-300'"></span><span class="text-sm font-semibold text-slate-700" x-text="vm.name"></span></div>
+                        <span class="ml-3.5 text-[10px] font-semibold px-1.5 py-0.5 rounded" :class="vm.status==='OK' ? 'text-green-700 bg-green-50' : vm.status==='Warning' ? 'text-amber-700 bg-amber-50' : vm.status==='Error' ? 'text-red-700 bg-red-50' : 'text-slate-500 bg-slate-100'" x-text="vm.status==='None' ? 'Sin politica' : vm.status"></span>
+                      </td>
+                      <td class="px-5 py-3 text-xs text-slate-500" x-text="vm.cluster"></td>
+                      <td class="px-5 py-3 text-xs text-slate-500 tabular-nums" x-text="vm.lastBackup"></td>
+                      <td class="px-5 py-3"><span class="text-xs font-mono font-semibold" :class="vm.rpo==='—' ? 'text-slate-300' : parseInt(vm.rpo) <= 4 ? 'text-green-600' : parseInt(vm.rpo) <= 24 ? 'text-amber-500' : 'text-red-600'" x-text="vm.rpo === '—' ? '—' : vm.rpo + 'h'"></span></td>
+                      <td class="px-5 py-3 text-xs font-mono text-slate-500" x-text="vm.size"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between">
+              <p class="text-xs text-slate-400">Mostrando <span x-text="infraSelected ? infraVMs.filter(v=>v.cluster===infraSelected.name).length : infraVMs.length"></span> VMs</p>
+              <button class="text-xs text-[#073B4C] font-medium hover:underline">Exportar inventario</button>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100"><p class="text-sm font-bold text-slate-800">Ultimos jobs — Veeam B&amp;R</p></div>
+          <div class="overflow-x-auto"><table class="w-full">
+            <thead><tr class="border-b border-slate-100">
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Estado</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Job</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tipo</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Inicio</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Duracion</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">VMs</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Datos</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-50">
+              <template x-for="j in infraJobs" :key="j.name">
+                <tr class="hover:bg-slate-50 transition">
+                  <td class="px-5 py-3"><span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-1 rounded-md" :class="j.status==='Exitoso' ? 'bg-green-50 text-green-700' : j.status==='Advertencia' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'" x-text="j.status"></span></td>
+                  <td class="px-5 py-3 text-sm font-semibold text-slate-700" x-text="j.name"></td>
+                  <td class="px-5 py-3 text-xs text-slate-500" x-text="j.type"></td>
+                  <td class="px-5 py-3 text-xs text-slate-500 tabular-nums" x-text="j.start"></td>
+                  <td class="px-5 py-3 text-xs font-mono text-slate-600" x-text="j.duration"></td>
+                  <td class="px-5 py-3 text-xs font-mono text-slate-600" x-text="j.vms"></td>
+                  <td class="px-5 py-3 text-xs font-mono text-slate-600" x-text="j.data"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- ── OpenShift ── -->
+      <div x-show="infraTab === 'openshift'" class="space-y-5">
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Proyectos (NS)</p><p class="text-3xl font-black text-slate-900 mt-1">44</p><p class="text-xs text-slate-400 mt-1">3 clusters · prod, staging, dr</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Protegidos</p><p class="text-3xl font-black text-green-600 mt-1">34</p><div class="flex items-center gap-1.5 mt-1"><div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-green-500" style="width:77%"></div></div><span class="text-xs font-semibold text-green-600">77%</span></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">PVCs respaldados</p><p class="text-3xl font-black text-slate-900 mt-1">156/180</p><p class="text-xs text-slate-400 mt-1">87% de cobertura</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Snapshots hoy</p><p class="text-3xl font-black text-slate-900 mt-1">89</p><p class="text-xs text-slate-400 mt-1"><span class="text-green-600 font-semibold">89 OK</span> · <span class="text-red-500 font-semibold">0 error</span></p></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <p class="text-sm font-bold text-slate-800">Proyectos OpenShift — Cobertura Kasten K10</p>
+            <span class="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">10 sin politica</span>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full">
+            <thead><tr class="border-b border-slate-100">
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Proyecto / Namespace</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Cluster</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Politica Kasten</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">PVCs</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Ultimo snapshot</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Estado</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-50">
+              <template x-for="ns in k8sNamespaces" :key="ns.name">
+                <tr class="hover:bg-slate-50 transition">
+                  <td class="px-5 py-3 text-sm font-semibold text-slate-700 font-mono" x-text="ns.name"></td>
+                  <td class="px-5 py-3 text-xs text-slate-500" x-text="ns.cluster"></td>
+                  <td class="px-5 py-3 text-xs text-slate-600" x-text="ns.policy"></td>
+                  <td class="px-5 py-3 text-xs font-mono text-slate-600" x-text="ns.pvcs"></td>
+                  <td class="px-5 py-3 text-xs text-slate-500" x-text="ns.lastSnap"></td>
+                  <td class="px-5 py-3"><span class="text-[11px] font-semibold px-2 py-1 rounded-md" :class="ns.status === 'OK' ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-500'" x-text="ns.status"></span></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- ── Fisicos ── -->
+      <div x-show="infraTab === 'fisicos'" class="space-y-5">
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Servidores fisicos</p><p class="text-3xl font-black text-slate-900 mt-1">39</p><p class="text-xs text-slate-400 mt-1">Dell · HP · IBM</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Con agente</p><p class="text-3xl font-black text-amber-600 mt-1">28</p><div class="flex items-center gap-1.5 mt-1"><div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-amber-500" style="width:72%"></div></div><span class="text-xs font-semibold text-amber-600">72%</span></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Jobs hoy</p><p class="text-3xl font-black text-slate-900 mt-1">41</p><p class="text-xs text-slate-400 mt-1"><span class="text-green-600 font-semibold">38 OK</span> · <span class="text-red-500 font-semibold">3 error</span></p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5" style="border-left:4px solid #dc2626"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Sin agente</p><p class="text-3xl font-black text-red-600 mt-1">11</p><p class="text-xs text-slate-400 mt-1">Nunca respaldados</p></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100"><p class="text-sm font-bold text-slate-800">Inventario — Dell NetWorker</p></div>
+          <div class="overflow-x-auto"><table class="w-full">
+            <thead><tr class="border-b border-slate-100">
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Servidor</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">SO / Rol</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Ultimo backup</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Tamano</th>
+              <th class="px-5 py-3 text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Estado</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-50">
+              <template x-for="srv in physicalServers" :key="srv.name">
+                <tr class="hover:bg-slate-50 transition">
+                  <td class="px-5 py-3 text-sm font-semibold text-slate-700 font-mono" x-text="srv.name"></td>
+                  <td class="px-5 py-3"><p class="text-xs text-slate-600" x-text="srv.os"></p><p class="text-[10px] text-slate-400" x-text="srv.role"></p></td>
+                  <td class="px-5 py-3 text-xs text-slate-500" x-text="srv.lastBackup"></td>
+                  <td class="px-5 py-3 text-xs font-mono text-slate-600" x-text="srv.size"></td>
+                  <td class="px-5 py-3"><span class="text-[11px] font-semibold px-2 py-1 rounded-md" :class="srv.status === 'OK' ? 'bg-green-50 text-green-700' : srv.status === 'Error' ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-500'" x-text="srv.status"></span></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- ── Microsoft 365 ── -->
+      <div x-show="infraTab === 'm365'" class="space-y-5">
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mailboxes</p><p class="text-3xl font-black text-green-600 mt-1">2,841</p><div class="flex items-center gap-1.5 mt-1"><div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-green-500" style="width:100%"></div></div><span class="text-xs font-semibold text-green-600">100%</span></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">SharePoint sites</p><p class="text-3xl font-black text-green-600 mt-1">124</p><p class="text-xs text-slate-400 mt-1">Todos protegidos</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">OneDrive</p><p class="text-3xl font-black text-green-600 mt-1">2,841</p><p class="text-xs text-slate-400 mt-1">18 TB respaldados</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Teams groups</p><p class="text-3xl font-black text-green-600 mt-1">318</p><p class="text-xs text-slate-400 mt-1">Retencion: 1 ano</p></div>
+        </div>
+        <div class="bg-white rounded-xl p-5" style="border:1px solid #bbf7d0; border-left:4px solid #16a34a">
+          <p class="text-sm font-bold text-slate-800 mb-2">Cobertura total — Microsoft 365</p>
+          <p class="text-sm text-slate-600 mb-4">Todos los servicios de M365 completamente protegidos. RPO efectivo: <strong>1 hora</strong>. Herramienta: Veeam for Microsoft 365.</p>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-slate-50 rounded-lg p-3 text-center border border-slate-100"><p class="text-lg font-black text-slate-900">1h</p><p class="text-xs text-slate-400">RPO efectivo</p></div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center border border-slate-100"><p class="text-lg font-black text-slate-900">18 TB</p><p class="text-xs text-slate-400">Storage respaldado</p></div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center border border-slate-100"><p class="text-lg font-black text-slate-900">95%</p><p class="text-xs text-slate-400">Score proteccion</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Azure ── -->
+      <div x-show="infraTab === 'azure'" class="space-y-5">
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Azure VMs</p><p class="text-3xl font-black text-amber-600 mt-1">87/102</p><div class="flex items-center gap-1.5 mt-1"><div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-amber-500" style="width:85%"></div></div><span class="text-xs font-semibold text-amber-600">85%</span></div></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Azure SQL</p><p class="text-3xl font-black text-green-600 mt-1">34</p><p class="text-xs text-slate-400 mt-1">100% protegidas</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Blob accounts</p><p class="text-3xl font-black text-green-600 mt-1">12</p><p class="text-xs text-slate-400 mt-1">3 regiones</p></div>
+          <div class="bg-white rounded-xl border border-slate-200 p-5" style="border-left:4px solid #d97706"><p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">VMs sin politica</p><p class="text-3xl font-black text-amber-600 mt-1">15</p><p class="text-xs text-slate-400 mt-1">Instancias nuevas PROD</p></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <p class="text-sm font-bold text-slate-800">VMs por region</p>
+            <span class="text-xs text-amber-600 font-semibold bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">15 sin politica</span>
+          </div>
+          <div class="divide-y divide-slate-50">
+            <template x-for="reg in azureRegions" :key="reg.name">
+              <div class="px-5 py-4 flex items-center gap-4">
+                <div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-sm flex-shrink-0">&#9729;</div>
+                <div class="flex-1"><p class="text-sm font-semibold text-slate-700" x-text="reg.name"></p><p class="text-xs text-slate-400 mt-0.5" x-text="reg.desc"></p></div>
+                <div class="text-right flex-shrink-0">
+                  <p class="text-sm font-black text-slate-800" x-text="reg.protected + '/' + reg.total + ' VMs'"></p>
+                  <div class="flex items-center justify-end gap-1.5 mt-1">
+                    <div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full rounded-full" :class="reg.protected/reg.total >= 0.9 ? 'bg-green-500' : 'bg-amber-400'" :style="'width:' + Math.round(reg.protected/reg.total*100) + '%'"></div>
+                    </div>
+                    <span class="text-[10px] font-semibold text-slate-500" x-text="Math.round(reg.protected/reg.total*100) + '%'"></span>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div x-show="activePage !== 'dashboard' && activePage !== 'agente' && activePage !== 'infraestructura'" class="flex-1 flex items-center justify-center p-20 text-slate-300">
+      <div class="text-center">
+        <p class="text-5xl mb-3" x-text="navItems.find(n=>n.id===activePage)?.icon"></p>
+        <p class="text-lg font-bold text-slate-500" x-text="navItems.find(n=>n.id===activePage)?.label"></p>
+        <p class="text-sm mt-1.5">Seccion disponible en proxima iteracion.</p>
+      </div>
+    </div>
+
+
+    <!-- ══ FOOTER ══ -->
+    <footer class="border-t border-slate-200 bg-white mt-auto flex-shrink-0">
+      <div class="px-6 py-3 flex items-center justify-between">
+
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-700">ZenShield</span>
+          <span class="text-[10px] text-slate-400">by ZenGroup · AI Data Protection Platform · © 2026</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400">Powered by</span>
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#073B4C] rounded-lg">
+            <svg class="w-3 h-3" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="#6FB65A" stroke-width="1.5"/><path d="M5 8h6M8 5v6" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span class="text-[11px] font-bold text-white tracking-wide">liwen.ai</span>
+          </div>
+        </div>
+
+      </div>
+    </footer>
+
+  </main>
+
+  <!-- ═══════════════════════════════════════════════
+       AI CHAT PANEL — vanilla JS, sin Alpine
+  ═══════════════════════════════════════════════ -->
+  <div id="zsChatPanel" class="chat-panel closed fixed right-0 top-0 h-full w-96 bg-white border-l border-slate-200 z-40 flex flex-col">
+
+    <!-- Header -->
+    <div class="bg-[#073B4C] px-5 py-4 flex items-center gap-3 flex-shrink-0">
+      <div class="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-1"/></svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold text-white text-sm">ZenShield AI</p>
+        <p class="text-[11px] text-white/50 flex items-center gap-1.5 mt-0.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span>
+          Agente activo · 6 herramientas conectadas
+        </p>
+      </div>
+      <button onclick="zsCloseChat()" class="p-1.5 rounded-lg hover:bg-white/10 transition text-white/50 hover:text-white">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Messages -->
+    <div id="zsChatMessages" class="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3"></div>
+
+    <!-- Quick actions -->
+    <div class="px-4 py-2.5 border-t border-slate-100 flex gap-1.5 flex-wrap flex-shrink-0">
+      <button onclick="zsAsk('¿Qué jobs fallaron hoy?')"   class="text-[11px] text-[#073B4C] bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition font-medium">¿Qué jobs fallaron hoy?</button>
+      <button onclick="zsAsk('¿Assets sin protección?')"   class="text-[11px] text-[#073B4C] bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition font-medium">¿Assets sin protección?</button>
+      <button onclick="zsAsk('Resumen del score')"          class="text-[11px] text-[#073B4C] bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition font-medium">Resumen del score</button>
+      <button onclick="zsAsk('¿Cuándo llena el storage?')" class="text-[11px] text-[#073B4C] bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition font-medium">¿Cuándo llena el storage?</button>
+      <button onclick="zsAsk('Alertas críticas')"           class="text-[11px] text-[#073B4C] bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition font-medium">Alertas críticas</button>
+    </div>
+
+    <!-- Input -->
+    <div class="px-4 py-3 border-t border-slate-200 flex-shrink-0">
+      <div class="flex gap-2">
+        <input
+          id="zsChatInput"
+          type="text"
+          placeholder="Usa las sugerencias de arriba..."
+          onkeydown="if(event.key==='Enter') zsAsk(this.value)"
+          class="flex-1 text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-slate-400 transition bg-slate-50 focus:bg-white text-slate-700 placeholder-slate-400"
+        />
+        <button
+          onclick="zsAsk(document.getElementById('zsChatInput').value)"
+          class="px-3.5 py-2.5 bg-[#073B4C] text-white rounded-xl hover:bg-[#0A4F66] transition flex-shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+        </button>
+      </div>
+      <p class="text-[10px] text-slate-400 mt-1.5 text-center">Datos en tiempo real de todas las herramientas</p>
+    </div>
+  </div>
+
+  <script>
+  // ── ZenShield Chat — vanilla JS puro ──────────────────────
+  var ZS_RESPONSES = {
+    'jobs fallaron': '<strong>Jobs con fallos hoy (3):</strong><br><br>' +
+      '🔴 <strong>DB-ORACLE-PROD-01</strong> — Dell NetWorker<br>' +
+      '&nbsp;&nbsp;Error: conexión rechazada al agente · 03:00 AM · 3 reintentos<br><br>' +
+      '🔴 <strong>srv-db-erp-linux</strong> — Dell NetWorker<br>' +
+      '&nbsp;&nbsp;Error: timeout de cliente · 02:00 AM<br><br>' +
+      '🟡 <strong>Daily-Backup-DEV</strong> — Veeam B&amp;R<br>' +
+      '&nbsp;&nbsp;Advertencia: 2 VMs omitidas por snapshot activo<br><br>' +
+      '<em>Causa probable: servicio nsrexecd detenido en ambos hosts NetWorker.</em>',
+
+    'assets sin': '<strong>Assets sin protección detectados:</strong><br><br>' +
+      '• VMs VMware: <strong>42</strong> sin política (cluster DEV)<br>' +
+      '• K8s Namespaces: <strong>10</strong> sin política (ns-staging, ns-qa...)<br>' +
+      '• Azure VMs: <strong>15</strong> instancias nuevas sin asignar<br>' +
+      '• Servidores físicos: <strong>11</strong> sin agente NetWorker<br><br>' +
+      'Total: <strong>78 assets desprotegidos</strong> de 1,501 (5.2%)<br><br>' +
+      '<em>¿Quieres que genere un plan de remediación priorizado?</em>',
+
+    'resumen del score': '<strong>Score de Protección: 82 / 100 — Bueno ↑+3pts</strong><br><br>' +
+      '• Microsoft 365 &nbsp;<strong>95%</strong> — Excelente<br>' +
+      '• VMs VMware &nbsp;&nbsp;&nbsp;<strong>91%</strong> — Excelente<br>' +
+      '• Azure Cloud &nbsp;&nbsp;&nbsp;&nbsp;<strong>85%</strong> — Bueno<br>' +
+      '• Kubernetes &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong>78%</strong> — Regular ⚠<br>' +
+      '• Físicos &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong>72%</strong> — Regular ⚠<br><br>' +
+      '<em>Factor de riesgo principal: 3 fallos consecutivos en Dell NetWorker.</em>',
+
+    'llena el storage': '<strong>Estado de capacidad de almacenamiento:</strong><br><br>' +
+      '• Repo-PROD-01: 172 TB / 200 TB — <strong>86%</strong> ⚠ Crítico<br>' +
+      '• Repo-DR-01: 58 TB / 150 TB — <strong>39%</strong> OK<br>' +
+      '• Azure Backup: 18 TB — sin límite fijo<br>' +
+      '• Tape Library: 12 slots disponibles<br><br>' +
+      '<strong>Proyección IA:</strong> Repo-PROD-01 al 95% en <strong>~47 días</strong><br>' +
+      'Crecimiento diario: 3.2 TB/día<br><br>' +
+      '<em>Acción: reducir retención DEV de 90 a 30 días libera ~18 TB inmediatamente.</em>',
+
+    'alertas': '<strong>Alertas activas (5 total):</strong><br><br>' +
+      '🔴 <strong>CRÍTICO</strong> — DB-ORACLE-PROD-01 sin backup por 18h<br>' +
+      '&nbsp;&nbsp;→ Reiniciar servicio nsrexecd en el servidor<br><br>' +
+      '🔴 <strong>CRÍTICO</strong> — Repo-PROD-01 al 86% de capacidad<br>' +
+      '&nbsp;&nbsp;→ Ajustar política de retención DEV<br><br>' +
+      '🟡 Kasten: 10 namespaces sin política de backup<br>' +
+      '🟡 SLA breach: vm-prod-erp-02 (RPO 26h &gt; SLA 24h)<br>' +
+      '🟡 Azure: 15 VMs nuevas sin protección asignada'
+  };
+
+  function zsGetResponse(q) {
+    var lq = q.toLowerCase();
+    if (lq.indexOf('fallaron') >= 0 || lq.indexOf('fallidos') >= 0 || lq.indexOf('fallo') >= 0 || lq.indexOf('fall') >= 0) return ZS_RESPONSES['jobs fallaron'];
+    if (lq.indexOf('assets') >= 0 || lq.indexOf('proteccion') >= 0 || lq.indexOf('protecci') >= 0) return ZS_RESPONSES['assets sin'];
+    if (lq.indexOf('score') >= 0 || lq.indexOf('resumen') >= 0) return ZS_RESPONSES['resumen del score'];
+    if (lq.indexOf('storage') >= 0 || lq.indexOf('llena') >= 0 || lq.indexOf('capacidad') >= 0) return ZS_RESPONSES['llena el storage'];
+    if (lq.indexOf('alerta') >= 0 || lq.indexOf('critica') >= 0 || lq.indexOf('cr') >= 0 && lq.indexOf('tica') >= 0) return ZS_RESPONSES['alertas'];
+    return 'He consultado todas las herramientas para <strong>"' + q + '"</strong>.<br><br>Usa las sugerencias rápidas de arriba para consultas sobre jobs fallidos, assets sin protección, score de protección, capacidad de storage o alertas críticas.';
+  }
+
+  function zsAddMessage(html, role) {
+    var box = document.getElementById('zsChatMessages');
+    var wrap = document.createElement('div');
+    wrap.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+    var bubble = document.createElement('div');
+    bubble.className = role === 'user'
+      ? 'bg-[#073B4C] text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-xs leading-relaxed'
+      : 'bg-slate-100 text-slate-800 rounded-2xl rounded-tl-sm px-4 py-2.5 text-sm max-w-xs leading-relaxed';
+    bubble.innerHTML = html;
+    wrap.appendChild(bubble);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function zsShowTyping() {
+    var box = document.getElementById('zsChatMessages');
+    var wrap = document.createElement('div');
+    wrap.id = 'zsTyping';
+    wrap.className = 'flex justify-start';
+    wrap.innerHTML = '<div class="bg-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-1"><span class="w-1.5 h-1.5 bg-slate-400 rounded-full typing-dot"></span><span class="w-1.5 h-1.5 bg-slate-400 rounded-full typing-dot"></span><span class="w-1.5 h-1.5 bg-slate-400 rounded-full typing-dot"></span></div>';
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function zsRemoveTyping() {
+    var t = document.getElementById('zsTyping');
+    if (t) t.parentNode.removeChild(t);
+  }
+
+  function zsAsk(q) {
+    if (!q || !q.trim()) return;
+    var input = document.getElementById('zsChatInput');
+    input.value = '';
+    zsAddMessage(q, 'user');
+    zsShowTyping();
+    setTimeout(function() {
+      zsRemoveTyping();
+      zsAddMessage(zsGetResponse(q), 'ai');
+    }, 1100);
+  }
+
+  function zsOpenChat() {
+    document.getElementById('zsChatPanel').classList.remove('closed');
+    document.getElementById('zsChatPanel').classList.add('open');
+    var box = document.getElementById('zsChatMessages');
+    if (box.children.length === 0) {
+      zsAddMessage('¡Hola! Soy el agente AI de <strong>ZenShield</strong>, conectado a las 6 herramientas de backup.<br><br>Usa las sugerencias de abajo para consultar el estado de tus respaldos.', 'ai');
+    }
+  }
+
+  function zsCloseChat() {
+    document.getElementById('zsChatPanel').classList.remove('open');
+    document.getElementById('zsChatPanel').classList.add('closed');
+    // Sync Alpine state
+    var alpineEl = document.querySelector('[x-data]');
+    if (alpineEl && alpineEl._x_dataStack) {
+      try { alpineEl._x_dataStack[0].chatOpen = false; } catch(e) {}
+    }
+  }
+  </script>
+
+  <!-- Tool detail modal -->
+  <div x-show="selectedTool" x-cloak @click.self="closeToolModal()"
+    class="fixed inset-0 bg-black/25 backdrop-blur-sm z-50 flex items-center justify-center p-6">
+    <div @click.stop
+      class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+      style="width:560px; max-height:88vh">
+
+      <!-- Header -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 flex-shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-xl flex-shrink-0" x-text="selectedTool?.icon"></div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900" x-text="selectedTool?.name"></h3>
+            <p class="text-xs text-slate-400" x-text="selectedTool?.type"></p>
+          </div>
+        </div>
+        <button @click="closeToolModal()" class="p-2 rounded-lg hover:bg-slate-100 transition text-slate-400">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable body -->
+      <div class="overflow-y-auto flex-1 p-6 space-y-4">
+
+        <!-- Métricas siempre visibles -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <template x-for="m in selectedTool?.detailMetrics" :key="m.label">
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-sm font-black text-slate-900 tabular-nums" x-text="m.value"></p>
+              <p class="text-[10px] text-slate-400 mt-0.5 leading-tight" x-text="m.label"></p>
+            </div>
+          </template>
+        </div>
+
+        <!-- Último job -->
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
+          <div>
+            <p class="text-xs font-semibold text-slate-700" x-text="selectedTool?.lastJob?.name"></p>
+            <p class="text-[11px] text-slate-400 mt-0.5" x-text="selectedTool?.lastJob?.detail"></p>
+          </div>
+          <span class="text-[11px] font-semibold text-green-700 bg-green-50 border border-green-100 px-2 py-1 rounded-md flex-shrink-0 ml-3">✓ Exitoso</span>
+        </div>
+
+        <!-- Estado: idle → botón -->
+        <div x-show="modalState === 'idle'">
+          <button
+            @click="runAnalysis()"
+            class="w-full py-3 bg-[#073B4C] text-white rounded-xl text-sm font-semibold hover:bg-[#0A4F66] transition flex items-center justify-center gap-2.5"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-1"/></svg>
+            Analizar con ZenShield AI
+          </button>
+        </div>
+
+        <!-- Estado: thinking → pasos del agente -->
+        <div x-show="modalState === 'thinking' || modalState === 'done'" class="space-y-3">
+          <div class="flex items-center gap-2 mb-3">
+            <div class="w-5 h-5 rounded-full bg-[#073B4C] flex items-center justify-center flex-shrink-0">
+              <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-1"/></svg>
+            </div>
+            <p class="text-xs font-semibold text-slate-600">ZenShield AI — razonamiento del agente</p>
+          </div>
+
+          <div class="border border-slate-100 rounded-xl overflow-hidden bg-slate-50/50">
+            <template x-for="(step, i) in thinkingSteps" :key="i">
+              <div class="flex items-start gap-3 px-4 py-3 border-b border-slate-100 last:border-0"
+                x-show="i <= thinkingIdx"
+                style="animation: fadeUp .3s ease both">
+                <!-- Icono del paso -->
+                <div class="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
+                  :class="step.done ? 'bg-green-100' : 'bg-slate-200'">
+                  <template x-if="step.done">
+                    <svg class="w-3 h-3 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                  </template>
+                  <template x-if="!step.done">
+                    <svg class="w-3 h-3 text-slate-400 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4l3-3-3-3v4a8 8 0 00-8 8h4z"/></svg>
+                  </template>
+                </div>
+                <!-- Texto del paso -->
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-medium text-slate-700" x-text="step.label"></p>
+                  <p x-show="step.done && step.result" class="text-[11px] text-slate-400 mt-0.5" x-text="step.result"></p>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Resultado final -->
+          <div x-show="modalState === 'done'"
+            class="bg-white border border-slate-200 rounded-xl p-4 text-sm text-slate-700 leading-relaxed"
+            style="animation: fadeUp .4s ease both"
+            x-html="analysisResult">
+          </div>
+
+          <!-- Nueva consulta -->
+          <div x-show="modalState === 'done'" class="flex gap-2">
+            <button @click="modalState = 'idle'; thinkingSteps = []; analysisResult = ''"
+              class="flex-1 py-2.5 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-50 transition">
+              Nueva consulta
+            </button>
+            <button @click="closeToolModal()"
+              class="flex-1 py-2.5 bg-[#073B4C] text-white rounded-xl text-xs font-semibold hover:bg-[#0A4F66] transition">
+              Cerrar
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+  function getAIResponse(q) {
+    var lq = q.toLowerCase()
+      .replace(/á/g,'a').replace(/é/g,'e').replace(/í/g,'i')
+      .replace(/ó/g,'o').replace(/ú/g,'u').replace(/ñ/g,'n')
+      .replace(/à/g,'a').replace(/è/g,'e').replace(/ì/g,'i')
+      .replace(/ò/g,'o').replace(/ù/g,'u');
+
+    function has() {
+      for (var i = 0; i < arguments.length; i++) {
+        if (lq.indexOf(arguments[i]) >= 0) return true;
+      }
+      return false;
+    }
+
+    if (has('score','puntaje','proteccion','protegido','resumen','evaluacion')) {
+      return '<strong>Score de Protección: 82 / 100 — Bueno ↑+3pts</strong><br><br>' +
+        '• Microsoft 365 &nbsp; <strong>95%</strong> — Excelente<br>' +
+        '• VMs VMware &nbsp;&nbsp;&nbsp;&nbsp; <strong>91%</strong> — Excelente<br>' +
+        '• Azure Cloud &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>85%</strong> — Bueno<br>' +
+        '• Kubernetes &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>78%</strong> — Regular ⚠<br>' +
+        '• Físicos &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>72%</strong> — Regular ⚠<br><br>' +
+        '<em>Factor de riesgo principal: 3 fallos consecutivos en Dell NetWorker.</em>';
+    }
+
+    if (has('fall','fallo','fallid','failed','error')) {
+      return '<strong>Jobs con fallos hoy (3):</strong><br><br>' +
+        '🔴 <strong>DB-ORACLE-PROD-01</strong> — Dell NetWorker<br>' +
+        '&nbsp; Error: conexión rechazada al agente · 03:00 AM · 3 reintentos<br><br>' +
+        '🔴 <strong>srv-db-erp-linux</strong> — Dell NetWorker<br>' +
+        '&nbsp; Error: timeout de cliente · 02:00 AM<br><br>' +
+        '🟡 <strong>Daily-Backup-DEV</strong> — Veeam B&R<br>' +
+        '&nbsp; Advertencia: 2 VMs omitidas por snapshot activo<br><br>' +
+        '<em>Causa probable: el servicio nsrexecd está detenido en ambos hosts NetWorker.</em>';
+    }
+
+    if (has('sin proteccion','desprotegido','sin backup','sin politica','assets')) {
+      return '<strong>Assets sin protección detectados:</strong><br><br>' +
+        '• VMs VMware: <strong>42</strong> sin política (cluster DEV)<br>' +
+        '• K8s Namespaces: <strong>10</strong> sin política (ns-staging, ns-qa...)<br>' +
+        '• Azure VMs: <strong>15</strong> instancias nuevas sin asignar<br>' +
+        '• Servidores físicos: <strong>11</strong> sin agente NetWorker<br><br>' +
+        'Total: <strong>78 assets desprotegidos</strong> de 1,501 (5.2%)<br><br>' +
+        '<em>¿Quieres que genere un plan de remediación priorizado?</em>';
+    }
+
+    if (has('storage','capacidad','espacio','llena','lleno','repositorio','repo','almacenamiento','cuando')) {
+      return '<strong>Estado de capacidad de almacenamiento:</strong><br><br>' +
+        '• Repo-PROD-01: 172 TB / 200 TB — <strong>86%</strong> ⚠ Crítico<br>' +
+        '• Repo-DR-01: 58 TB / 150 TB — <strong>39%</strong> OK<br>' +
+        '• Azure Cloud Backup: 18 TB — sin límite<br>' +
+        '• Tape Library: 12 slots disponibles<br><br>' +
+        '<strong>Proyección IA:</strong><br>' +
+        '• Repo-PROD-01 alcanzará el 95% en <strong>~47 días</strong><br>' +
+        '• Crecimiento diario: 3.2 TB/día<br><br>' +
+        '<em>Recomiendo reducir retención DEV de 90 a 30 días: libera ~18 TB inmediatamente.</em>';
+    }
+
+    if (has('alerta','critico','critica','urgente','incidente')) {
+      return '<strong>Alertas activas (5 total):</strong><br><br>' +
+        '🔴 <strong>CRÍTICO</strong> — DB-ORACLE-PROD-01 sin backup por 18h<br>' +
+        '&nbsp; → Reiniciar servicio nsrexecd en el servidor<br><br>' +
+        '🔴 <strong>CRÍTICO</strong> — Repo-PROD-01 al 86% de capacidad<br>' +
+        '&nbsp; → Ajustar política de retención DEV<br><br>' +
+        '🟡 Kasten: 10 namespaces sin política<br>' +
+        '🟡 SLA breach: vm-prod-erp-02 (RPO 26h vs SLA 24h)<br>' +
+        '🟡 Azure: 15 VMs nuevas sin protección<br><br>' +
+        '<em>¿Abro tickets automáticos para las alertas críticas?</em>';
+    }
+
+    if (has('job','tarea','hoy','estado')) {
+      return '<strong>Estado de jobs — 21 Mayo 2026:</strong><br><br>' +
+        '• Total programados: <strong>891</strong><br>' +
+        '• Exitosos: <strong>847</strong> (95.1%)<br>' +
+        '• Advertencias: <strong>32</strong> (3.6%)<br>' +
+        '• Fallidos: <strong>12</strong> (1.3%)<br><br>' +
+        '<strong>Por herramienta:</strong><br>' +
+        '• Veeam B&R: 312 jobs · 99.1% OK<br>' +
+        '• Veeam M365: 214 jobs · 100% OK<br>' +
+        '• Veeam Azure: 187 jobs · 99.5% OK<br>' +
+        '• Kasten: 89 jobs · 97.8% OK<br>' +
+        '• NetWorker: 41 jobs · 92.7% OK ⚠<br><br>' +
+        '<em>NetWorker es el punto débil del día. SLA global en 95.1%, por debajo del objetivo 97%.</em>';
+    }
+
+    if (has('vmware','vsphere','vcenter','hyper')) {
+      return '<strong>Veeam Backup & Replication (VMware):</strong><br><br>' +
+        '• VMs protegidas: <strong>423 / 465</strong> (91%)<br>' +
+        '• Jobs exitosos: 307 | Advertencias: 4 | Fallidos: 1<br>' +
+        '• Último job: Daily-Backup-PROD · 06:14 · 2h 18m · 2.4 TB<br>' +
+        '• Repositorio: 87 TB / 115 TB (76%)<br>' +
+        '• Dedup ratio: 4.2:1 | SLA 24h: <strong>99.1%</strong> ✓<br><br>' +
+        '<em>42 VMs DEV sin política. Recomiendo retención corta de 7 días para cubrir entornos de desarrollo.</em>';
+    }
+
+    if (has('kasten','kubernetes','k8s','namespace','pvc','pod')) {
+      return '<strong>Veeam Kasten K10 (Kubernetes):</strong><br><br>' +
+        '• Namespaces protegidos: <strong>34 / 44</strong> (78%) ⚠<br>' +
+        '• Apps con política activa: 18<br>' +
+        '• PVCs respaldados: 156 | Snapshots hoy: 89<br>' +
+        '• Clusters: 3 (prod, staging, dr)<br>' +
+        '• Retención media: 30 días<br><br>' +
+        '<strong>Sin política:</strong> ns-staging, ns-qa, ns-test-1, ns-test-2 y 6 más.<br><br>' +
+        '<em>Política recomendada para no-producción: backup diario, retención 7 días.</em>';
+    }
+
+    if (has('365','m365','microsoft','exchange','sharepoint','onedrive','teams','mail','correo')) {
+      return '<strong>Veeam for Microsoft 365:</strong><br><br>' +
+        '• Mailboxes: <strong>2,841 / 2,841</strong> (100%) ✓<br>' +
+        '• SharePoint sites: 124 ✓<br>' +
+        '• OneDrive usuarios: 2,841 ✓<br>' +
+        '• Teams groups: 318 ✓<br>' +
+        '• Storage: 18 TB | Licencias: 12/15 usadas<br><br>' +
+        '<strong>Último job:</strong> Exchange Online Full · 04:00 · 1h 44m · 1.8 TB · 100% OK<br><br>' +
+        'Score más alto de todas las herramientas: <strong>95%</strong>. Sin incidentes.';
+    }
+
+    if (has('azure','blob','iaas')) {
+      return '<strong>Veeam for Azure:</strong><br><br>' +
+        '• Azure VMs: <strong>87 / 102</strong> (85%) ⚠<br>' +
+        '• Azure SQL DB: 34 ✓ | Blob accounts: 12 ✓<br>' +
+        '• Recovery points: 2,304<br>' +
+        '• Regiones: East US · West Europe · Canada Central<br>' +
+        '• Costo mensual: $1,240<br><br>' +
+        '<em>15 VMs nuevas en PROD sin política. Configura auto-protección por tag para cobertura automática.</em>';
+    }
+
+    if (has('veeam one','monitoreo','monitor','sla','compliance','reporte','informe')) {
+      return '<strong>Veeam ONE — Monitoreo y Compliance:</strong><br><br>' +
+        '• SLA compliance: <strong>97.3%</strong> (objetivo: 99%)<br>' +
+        '• Infrastructure Score: <strong>A–</strong><br>' +
+        '• Alarmas activas: 5 | Críticas: 2<br>' +
+        '• Reportes esta semana: 14<br><br>' +
+        '<strong>Brechas SLA:</strong><br>' +
+        '• vm-prod-erp-02: RPO 26h vs SLA 24h<br>' +
+        '• srv-oracle-prod-01: sin backup 18h<br><br>' +
+        '<em>Reportes de compliance se generan automáticamente los lunes a las 08:00.</em>';
+    }
+
+    if (has('networker','dell','fisico','tape','cinta','baremetal')) {
+      return '<strong>Dell NetWorker — Estado: Crítico ⚠</strong><br><br>' +
+        '• Servidores: <strong>28 / 39</strong> (72%)<br>' +
+        '• Jobs exitosos: 38 | Fallidos: <strong>3</strong><br>' +
+        '• Dedup ratio: 3.1:1 | Storage: 24 TB<br>' +
+        '• Tape libraries: 2 activas<br><br>' +
+        '<strong>Fallos activos:</strong><br>' +
+        '🔴 DB-ORACLE-PROD-01 — Error de agente · 18h sin backup<br>' +
+        '🔴 srv-db-erp-linux — Timeout cliente<br>' +
+        '🔴 srv-app-legacy-03 — Credenciales expiradas<br><br>' +
+        '<em>Acción: verificar servicio nsrexecd y puerto TCP 7937-7938 en los hosts afectados.</em>';
+    }
+
+    if (has('recuperar','restore','recovery','restaurar','rto','rpo')) {
+      return '<strong>Capacidad de recuperación:</strong><br><br>' +
+        '<strong>RPO por categoría:</strong><br>' +
+        '• VMs VMware: 4h ✓ | M365: 1h ✓<br>' +
+        '• Azure VMs: 1h ✓ | Kubernetes: 2h ✓<br>' +
+        '• Físicos: 8h — degradado hoy ⚠<br><br>' +
+        '<strong>RTO estimado:</strong><br>' +
+        '• VM individual: 15-45 min<br>' +
+        '• Servidor físico: 2-4h<br>' +
+        '• Mailbox completo: ~10 min<br>' +
+        '• Namespace K8s: ~20 min<br><br>' +
+        '<em>Último test de recuperación: 14 May. NetWorker falló por timeout en srv-db-erp.</em>';
+    }
+
+    if (has('recomend','sugerencia','mejora','que hago','consejo')) {
+      return '<strong>Recomendaciones prioritarias:</strong><br><br>' +
+        '🔴 <strong>Hoy (urgente):</strong><br>' +
+        '1. Reiniciar nsrexecd en srv-oracle-prod-01 y srv-db-erp-linux<br>' +
+        '2. Verificar conectividad TCP 7937-7938 en NetWorker<br><br>' +
+        '🟡 <strong>Esta semana:</strong><br>' +
+        '3. Asignar política a 10 namespaces Kasten sin cobertura<br>' +
+        '4. Cubrir 15 Azure VMs nuevas (auto-tag policy)<br>' +
+        '5. Reducir retención DEV 90→30 días (+18 TB libres)<br><br>' +
+        '🟢 <strong>Este mes:</strong><br>' +
+        '6. Instalar agente NetWorker en 11 servidores físicos<br>' +
+        '7. Ampliar Repo-PROD-01 antes de ~47 días';
+    }
+
+    if (has('dedup','deduplicaci','compresion','compresi','ratio','ahorro')) {
+      return '<strong>Deduplicación y compresión:</strong><br><br>' +
+        '• Veeam B&R: <strong>4.2:1</strong><br>' +
+        '• Veeam M365: <strong>3.1:1</strong><br>' +
+        '• Veeam Azure: <strong>2.8:1</strong><br>' +
+        '• Kasten: <strong>2.1:1</strong><br>' +
+        '• NetWorker: <strong>3.1:1</strong><br><br>' +
+        'Sin dedup: ~547 TB | Con dedup: <strong>142 TB</strong><br>' +
+        '<strong>Ahorro total: 405 TB (74%)</strong><br><br>' +
+        '<em>Veeam B&R tiene el mejor ratio gracias a deduplicación inline en Repo-PROD-01.</em>';
+    }
+
+    if (has('costo','precio','licencia','presupuesto','usd')) {
+      return '<strong>Resumen de costos de backup:</strong><br><br>' +
+        '• Veeam B&R + ONE: on-premises (licencia incluida)<br>' +
+        '• Veeam Kasten: por nodo K8s (3 clusters)<br>' +
+        '• Veeam M365: 12/15 licencias activas<br>' +
+        '• Veeam Azure: <strong>$1,240 USD/mes</strong><br>' +
+        '• NetWorker: mantenimiento anual on-premises<br><br>' +
+        'Azure Storage Backup: ~$420/mes | Egress: ~$85/mes<br><br>' +
+        '<em>Ahorro potencial: $120/mes cambiando a tier Cool para backups &gt;30 días en Azure.</em>';
+    }
+
+    if (has('hola','buenos','buenas','hey','hello')) {
+      return '¡Hola! Soy el agente AI de <strong>ZenShield</strong>.<br><br>' +
+        'Tengo acceso en tiempo real a Veeam B&R, Kasten, M365, Azure, Veeam ONE y Dell NetWorker.<br><br>' +
+        'Pregúntame sobre jobs, assets, storage, alertas, SLA, recuperación o costos. ¿En qué te ayudo?';
+    }
+
+    if (has('ayuda','help','que puedes','que sabes','capacidades')) {
+      return '<strong>Capacidades de ZenShield AI:</strong><br><br>' +
+        '• Estado de jobs y backups del día<br>' +
+        '• Assets sin protección por herramienta<br>' +
+        '• Análisis de alertas y brechas SLA<br>' +
+        '• Proyección de capacidad de storage<br>' +
+        '• RPO/RTO por categoría<br>' +
+        '• Estadísticas de deduplicación<br>' +
+        '• Análisis de costos cloud<br>' +
+        '• Recomendaciones priorizadas<br><br>' +
+        '<em>Consulta por herramienta: Veeam B&R, Kasten, M365, Azure, Veeam ONE, NetWorker.</em>';
+    }
+
+    return 'He consultado todas las herramientas para: <strong>"' + q + '"</strong><br><br>' +
+      'Estado general ahora mismo:<br>' +
+      '• 847 jobs exitosos hoy (95.1%)<br>' +
+      '• Score de protección: <strong>82/100</strong><br>' +
+      '• 5 alertas activas (2 críticas)<br>' +
+      '• Storage: 142 TB / 200 TB<br><br>' +
+      'Intenta preguntar sobre: jobs fallidos, score, storage, alertas, una herramienta específica o recomendaciones.';
+  }
+
+  function app() {
+    return {
+      activePage: 'dashboard',
+      chatOpen: false,
+      chatInput: '',
+      chatMessages: [],
+      aiTyping: false,
+      selectedTool: null,
+      modalState: 'idle',
+      thinkingSteps: [],
+      thinkingIdx: -1,
+      analysisResult: '',
+      jobRange: '7d',
+      score: 0,
+      lastUpdate: '21 May 2026 · 14:32',
+      jobsChartInstance: null,
+
+      navItems: [
+        { id:'dashboard',      label:'Dashboard',       icon:'▦',  badge:null },
+        { id:'infraestructura',label:'Infraestructura', icon:'⬜', badge:null },
+        { id:'agente',         label:'Agente IA',       icon:'◈',  badge:null },
+        { id:'jobs',           label:'Jobs & Tareas',   icon:'◎',  badge:'3',  badgeColor:'bg-amber-500/20 text-amber-300' },
+        { id:'alertas',        label:'Alertas',         icon:'◉',  badge:'5',  badgeColor:'bg-red-500/20 text-red-300' },
+        { id:'reportes',       label:'Reportes',        icon:'▤',  badge:null },
+        { id:'compliance',     label:'Compliance SLA',  icon:'◇',  badge:null },
+        { id:'recuperacion',   label:'Recuperacion',    icon:'↺',  badge:null },
+        { id:'configuracion',  label:'Configuracion',   icon:'⚙',  badge:null },
+      ],
+
+      categories: [
+        { name:'VMs VMware',    icon:'🖥', score:91 },
+        { name:'Kubernetes',    icon:'☸', score:78 },
+        { name:'Microsoft 365', icon:'✉', score:95 },
+        { name:'Azure Cloud',   icon:'◻', score:85 },
+        { name:'Físicos',       icon:'▪', score:72 },
+      ],
+
+      kpiCards: [
+        { icon:'✓', label:'Jobs Exitosos Hoy',   value:'847',    sub:'De 891 jobs programados',      trend:4.2 },
+        { icon:'✕', label:'Jobs Fallidos',        value:'12',     sub:'3 críticos · 9 advertencias',  trend:-2 },
+        { icon:'◉', label:'Assets Protegidos',    value:'1,423',  sub:'94% del inventario total',     trend:1.2 },
+        { icon:'◈', label:'Storage Respaldado',   value:'142 TB', sub:'Dedup ratio promedio 3.8:1',   trend:8, trendUnit:' TB' },
+      ],
+
+      tools: [
+        {
+          id:'vbr', icon:'🖥', name:'Veeam B&R', shortName:'Veeam B&R',
+          type:'VMware · Hyper-V',
+          dotClass:'dot-ok', statusText:'OK', coverage:91,
+          metrics:[
+            { label:'VMs protegidas', value:'423' },
+            { label:'Jobs hoy',       value:'312' },
+            { label:'Repo libre',     value:'28 TB' },
+            { label:'SLA 24h',        value:'99.1%' },
+          ],
+          detailMetrics:[
+            { label:'VMs protegidas', value:'423/465' }, { label:'Jobs exitosos', value:'307' },
+            { label:'Advertencias',   value:'4' },       { label:'Fallidos',      value:'1' },
+            { label:'Dedup ratio',    value:'4.2:1' },   { label:'Storage usado', value:'87 TB' },
+          ],
+          lastJob:{ name:'Daily-Backup-PROD', detail:'Hoy 06:14 · 2h 18m · 2.4 TB transferidos' },
+          steps:[
+            { label:'Autenticando con Veeam B&R REST API...', result:'Conectado · v12.1', done:false },
+            { label:'Consultando estado de 465 VMs en 3 clusters...', result:'423 protegidas · 42 sin política', done:false },
+            { label:'Analizando 312 jobs de las últimas 24h...', result:'307 OK · 4 advertencias · 1 fallo', done:false },
+            { label:'Evaluando capacidad de repositorios...', result:'Repo-PROD-01 al 76% · ~82 días al límite', done:false },
+            { label:'Calculando dedup ratio y eficiencia...', result:'4.2:1 ratio · 74% ahorro storage', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Veeam Backup &amp; Replication</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-green-700 bg-green-50 border border-green-100 px-2 py-1 rounded-md">SLA 99.1% ✓</span><span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">1 job fallido</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• <strong>42 VMs DEV</strong> sin política de backup. Riesgo bajo en producción pero expone datos de desarrollo.</li><li>• Job <strong>Daily-Backup-DEV</strong> con advertencia: 2 VMs omitidas por snapshot concurrente durante la ventana de backup.</li><li>• Repositorio <strong>Repo-PROD-01</strong> al 76% (87/115 TB). Proyección de llenado en ~82 días a tasa actual de 3.2 TB/día.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. Asignar política de retención de 7 días a las 42 VMs DEV — impacto bajo en storage.</li><li>2. Ampliar ventana de backup DEV o deshabilitar snapshots durante el backup para evitar conflictos.</li><li>3. Planificar expansión del Repo-PROD-01 (+50 TB) antes de 60 días.</li></ol>'
+        },
+        {
+          id:'kasten', icon:'☸', name:'Veeam Kasten', shortName:'Kasten K10',
+          type:'Kubernetes · K10',
+          dotClass:'dot-warn', statusText:'Advertencia', coverage:78,
+          metrics:[
+            { label:'Namespaces', value:'34/44' }, { label:'Políticas', value:'18' },
+            { label:'PVCs',       value:'156' },   { label:'Retención',  value:'30d' },
+          ],
+          detailMetrics:[
+            { label:'Namespaces proteg.', value:'34/44' }, { label:'Apps con política', value:'18' },
+            { label:'PVCs respaldados',   value:'156' },   { label:'Snapshots hoy',     value:'89' },
+            { label:'Retención media',    value:'30 días' },{ label:'Clusters',          value:'3' },
+          ],
+          lastJob:{ name:'ns-production snapshot', detail:'Hoy 07:02 · 22m · 340 GB' },
+          steps:[
+            { label:'Conectando con Kasten K10 API (3 clusters)...', result:'prod · staging · dr conectados', done:false },
+            { label:'Enumerando namespaces y aplicaciones...', result:'44 namespaces · 18 con política activa', done:false },
+            { label:'Verificando cobertura de PVCs...', result:'156/180 PVCs respaldados', done:false },
+            { label:'Analizando cumplimiento de políticas...', result:'10 namespaces sin política — incumplimiento', done:false },
+            { label:'Revisando historial de snapshots...', result:'89 snapshots exitosos hoy', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Veeam Kasten K10</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">⚠ 10 namespaces sin política</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• <strong>10 namespaces</strong> sin política de backup: ns-staging, ns-qa, ns-test-1, ns-test-2 y 6 más en entornos de no-producción.</li><li>• <strong>24 PVCs</strong> no cubiertos por ninguna política, principalmente en namespaces de testing.</li><li>• Cobertura de producción al <strong>100%</strong> — todos los namespaces críticos están protegidos.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. Crear política de backup diario con retención 7 días para namespaces de staging y QA.</li><li>2. Aplicar label-selector <code class="bg-slate-100 px-1 rounded">backup=enabled</code> como criterio de inclusión automática en policy.</li><li>3. Revisar los 24 PVCs descubiertos — evaluar si contienen datos que requieran retención.</li></ol>'
+        },
+        {
+          id:'m365', icon:'✉', name:'Veeam M365', shortName:'Veeam M365',
+          type:'Exchange · SharePoint · Teams',
+          dotClass:'dot-ok', statusText:'OK', coverage:95,
+          metrics:[
+            { label:'Mailboxes',  value:'2,841' }, { label:'SharePoint', value:'124 sites' },
+            { label:'OneDrive',   value:'2,841' }, { label:'Teams',      value:'318 groups' },
+          ],
+          detailMetrics:[
+            { label:'Mailboxes proteg.', value:'2,841' }, { label:'SharePoint sites', value:'124' },
+            { label:'OneDrive users',    value:'2,841' }, { label:'Teams groups',      value:'318' },
+            { label:'Storage M365',      value:'18 TB' }, { label:'Licencias usadas',  value:'12/15' },
+          ],
+          lastJob:{ name:'Exchange Online Full', detail:'Hoy 04:00 · 1h 44m · 1.8 TB' },
+          steps:[
+            { label:'Autenticando con Microsoft Graph API...', result:'Token OAuth2 válido', done:false },
+            { label:'Verificando cobertura de 2,841 mailboxes...', result:'100% protegidos', done:false },
+            { label:'Analizando SharePoint y OneDrive...', result:'124 sites · 2,841 usuarios OK', done:false },
+            { label:'Revisando retención de Teams y grupos...', result:'318 grupos · retención 1 año', done:false },
+            { label:'Verificando consumo de licencias...', result:'12 de 15 licencias activas', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Veeam for Microsoft 365</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-green-700 bg-green-50 border border-green-100 px-2 py-1 rounded-md">Score 95% ✓ Excelente</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• <strong>Cobertura total</strong> de mailboxes, SharePoint, OneDrive y Teams. Sin brechas detectadas.</li><li>• <strong>3 licencias disponibles</strong> (12/15 usadas) — capacidad para escalar sin costo adicional inmediato.</li><li>• RPO efectivo de <strong>1 hora</strong>, el mejor de todas las herramientas del entorno.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. Herramienta con mejor desempeño del stack — mantener configuración actual.</li><li>2. Revisar si las 3 licencias disponibles pueden asignarse a usuarios invitados o cuentas de servicio.</li><li>3. Considerar habilitar backup de canales privados en Teams (actualmente en beta).</li></ol>'
+        },
+        {
+          id:'azure', icon:'◻', name:'Veeam Azure', shortName:'Veeam Azure',
+          type:'Azure VMs · SQL · Blob',
+          dotClass:'dot-ok', statusText:'OK', coverage:85,
+          metrics:[
+            { label:'Azure VMs',    value:'87/102' }, { label:'SQL DBs',  value:'34' },
+            { label:'Blob Storage', value:'12 ctas' },{ label:'Regiones', value:'3' },
+          ],
+          detailMetrics:[
+            { label:'Azure VMs',       value:'87/102' }, { label:'SQL protegidas',   value:'34' },
+            { label:'Blob accounts',   value:'12' },     { label:'Recovery points',  value:'2,304' },
+            { label:'Costo mensual',   value:'$1,240' }, { label:'Regiones',         value:'EUS·WEU·CAN' },
+          ],
+          lastJob:{ name:'Azure-VMs-EastUS', detail:'Hoy 05:30 · 58m · 890 GB' },
+          steps:[
+            { label:'Autenticando con Azure Resource Manager API...', result:'Service Principal válido', done:false },
+            { label:'Inventariando VMs en 3 regiones...', result:'102 VMs detectadas · 87 protegidas', done:false },
+            { label:'Verificando Azure SQL y Blob Storage...', result:'34 DB · 12 cuentas OK', done:false },
+            { label:'Analizando recovery points disponibles...', result:'2,304 puntos de restauración', done:false },
+            { label:'Calculando costo y optimización...', result:'$1,240/mes · oportunidad de ahorro $120', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Veeam for Azure</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">⚠ 15 VMs sin protección</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• <strong>15 VMs nuevas</strong> en suscripción PROD sin política de backup asignada. Creadas en los últimos 7 días.</li><li>• <strong>Oportunidad de ahorro de $120/mes</strong> cambiando a tier Cool para backups con antigüedad mayor a 30 días en Azure Storage.</li><li>• Cobertura de SQL y Blob al <strong>100%</strong> — sin brechas en datos estructurados.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. Configurar política de auto-backup por tag <code class="bg-slate-100 px-1 rounded">Environment=PROD</code> para cubrir VMs nuevas automáticamente.</li><li>2. Migrar backups de más de 30 días a Azure Blob Storage Cool — ahorro inmediato.</li><li>3. Revisar VMs en West Europe: tiempo de restauración 40% mayor que East US — evaluar geo-replicación.</li></ol>'
+        },
+        {
+          id:'veeamone', icon:'▦', name:'Veeam ONE', shortName:'Veeam ONE',
+          type:'Monitoreo · Reportes',
+          dotClass:'dot-ok', statusText:'OK', coverage:100,
+          metrics:[
+            { label:'Alarmas activas', value:'5' },    { label:'SLA compliance', value:'97.3%' },
+            { label:'Inf. semana',     value:'14' },   { label:'Score infra',    value:'A–' },
+          ],
+          detailMetrics:[
+            { label:'Alarmas activas', value:'5' },  { label:'SLA compliance', value:'97.3%' },
+            { label:'Alertas críticas',value:'2' },  { label:'Score infraestr.',value:'A–' },
+            { label:'Reportes semana', value:'14' }, { label:'Cobertura monit.',value:'100%' },
+          ],
+          lastJob:{ name:'SLA Report Generation', detail:'Hoy 08:00 · 4m · Automático' },
+          steps:[
+            { label:'Conectando con Veeam ONE REST API...', result:'Conectado · monitoreo activo', done:false },
+            { label:'Consultando estado de alarmas...', result:'5 activas · 2 críticas · 3 advertencias', done:false },
+            { label:'Calculando compliance SLA...', result:'97.3% · objetivo 99% — 1.7% brecha', done:false },
+            { label:'Analizando brechas de SLA por asset...', result:'2 assets con RPO superado', done:false },
+            { label:'Revisando reportes generados...', result:'14 reportes esta semana · todos entregados', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Veeam ONE</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md">SLA 97.3% — debajo objetivo 99%</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• Brecha SLA de <strong>1.7%</strong> respecto al objetivo del 99%. Causa principal: fallos en NetWorker y la advertencia en Daily-Backup-DEV.</li><li>• <strong>vm-prod-erp-02</strong> con RPO de 26h superando el SLA de 24h — requiere atención inmediata.</li><li>• Infrastructure Assessment Score: <strong>A–</strong>. Penalización por cobertura incompleta en DEV y NetWorker.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. Resolver los 3 fallos de NetWorker para recuperar ~1.2% del SLA global.</li><li>2. Activar alerta proactiva cuando el RPO supere el 80% del umbral SLA (19.2h para SLA de 24h).</li><li>3. Incluir métricas de Kasten en el dashboard de Veeam ONE para visibilidad unificada.</li></ol>'
+        },
+        {
+          id:'networker', icon:'▪', name:'Dell NetWorker', shortName:'NetWorker',
+          type:'Servidores físicos · Tape',
+          dotClass:'dot-crit', statusText:'Crítico', coverage:72,
+          metrics:[
+            { label:'Servidores',    value:'28/39' }, { label:'Jobs hoy',      value:'41' },
+            { label:'Dedup savings', value:'68%' },   { label:'Tape slots',    value:'12 lib.' },
+          ],
+          detailMetrics:[
+            { label:'Servidores',   value:'28/39' }, { label:'Jobs exitosos', value:'38' },
+            { label:'Jobs fallidos',value:'3' },     { label:'Dedup ratio',   value:'3.1:1' },
+            { label:'Tape libs.',   value:'2' },     { label:'Storage total', value:'24 TB' },
+          ],
+          lastJob:{ name:'DB-ORACLE-PROD-01', detail:'Hoy 03:00 · 4h 12m · 3.2 TB — FALLIDO' },
+          steps:[
+            { label:'Conectando con NetWorker Management Console...', result:'Conectado · v21.3', done:false },
+            { label:'Verificando estado de 39 clientes registrados...', result:'28 activos · 11 sin agente · 3 en error', done:false },
+            { label:'Analizando jobs fallidos del día...', result:'DB-ORACLE-PROD-01 · srv-db-erp-linux · srv-app-legacy-03', done:false },
+            { label:'Diagnosticando causa raíz de fallos...', result:'Servicio nsrexecd detenido en 2 hosts', done:false },
+            { label:'Revisando estado de tape libraries...', result:'2 libraries activas · 12 slots disponibles', done:false },
+          ],
+          analysis:'<p class="font-semibold text-slate-800 mb-3">Análisis — Dell NetWorker</p><div class="flex items-center gap-2 mb-3"><span class="text-xs font-bold text-red-700 bg-red-50 border border-red-100 px-2 py-1 rounded-md">🔴 Estado crítico — 3 fallos</span></div><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hallazgos</p><ul class="text-xs text-slate-600 space-y-1.5 mb-4"><li>• <strong>DB-ORACLE-PROD-01</strong> sin backup por 18 horas. Base de datos de producción — máxima prioridad. Causa: servicio <code class="bg-slate-100 px-1 rounded font-mono">nsrexecd</code> detenido.</li><li>• <strong>11 servidores físicos</strong> sin agente NetWorker instalado (28% del inventario) — nunca han sido respaldados.</li><li>• Dedup ratio <strong>3.1:1</strong>, el más bajo del stack — oportunidad de optimización con compresión adicional.</li></ul><p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Recomendaciones — Acción inmediata</p><ol class="text-xs text-slate-600 space-y-1.5"><li>1. <strong>Ahora:</strong> Reiniciar servicio <code class="bg-slate-100 px-1 rounded font-mono">nsrexecd</code> en srv-oracle-prod-01 y srv-db-erp-linux.</li><li>2. <strong>Hoy:</strong> Verificar apertura de puertos TCP 7937-7938 desde el servidor NetWorker a los hosts afectados.</li><li>3. <strong>Esta semana:</strong> Instalar agente en los 11 servidores sin cobertura — priorizar los de producción.</li></ol>'
+        },
+      ],
+
+      alerts: [
+        { id:1, level:'critical', title:'Dell NetWorker: DB-ORACLE-PROD-01 falló', detail:'Error de conexión al agente. 3 intentos fallidos consecutivos.', tool:'NetWorker', time:'Hace 2h', resolved:false },
+        { id:2, level:'critical', title:'Capacidad repositorio bajo 15%', detail:'Repo-PROD-01 alcanzará límite en ~47 días según proyección IA.', tool:'Veeam B&R', time:'Hace 4h', resolved:false },
+        { id:3, level:'warning',  title:'Kasten: 10 namespaces sin política', detail:'ns-staging, ns-qa y 8 más no tienen política asignada.', tool:'Kasten K10', time:'Hace 6h', resolved:false },
+        { id:4, level:'warning',  title:'SLA breach: vm-prod-erp-02 RPO superado', detail:'Último backup exitoso hace 26h. SLA requiere < 24h.', tool:'Veeam ONE', time:'Hace 7h', resolved:false },
+        { id:5, level:'warning',  title:'Azure VMs: 15 instancias sin protección', detail:'Instancias nuevas detectadas en suscripción PROD.', tool:'Veeam Azure', time:'Hace 9h', resolved:false },
+        { id:6, level:'info',     title:'Reporte semanal generado', detail:'El reporte de compliance SLA de la semana está listo.', tool:'Veeam ONE', time:'Hace 12h', resolved:true },
+      ],
+
+      recentJobs: [
+        { id:1, status:'Exitoso',     name:'Daily-Backup-PROD',     asset:'423 VMs',        tool:'Veeam B&R',  start:'06:14', duration:'2h 18m', size:'2.4 TB',  dedup:'4.2x' },
+        { id:2, status:'Exitoso',     name:'Exchange Online Full',   asset:'2,841 mailboxes',tool:'Veeam M365', start:'04:00', duration:'1h 44m', size:'1.8 TB',  dedup:'3.1x' },
+        { id:3, status:'Fallido',     name:'DB-ORACLE-PROD-01',      asset:'srv-oracle-prod-01',tool:'NetWorker',start:'03:00', duration:'4h 12m', size:'—',      dedup:'—' },
+        { id:4, status:'Exitoso',     name:'Azure-VMs-EastUS',       asset:'87 Azure VMs',   tool:'Veeam Azure',start:'05:30', duration:'58m',   size:'890 GB',  dedup:'2.8x' },
+        { id:5, status:'Exitoso',     name:'ns-production snapshot', asset:'34 namespaces',  tool:'Kasten',     start:'07:02', duration:'22m',   size:'340 GB',  dedup:'2.1x' },
+        { id:6, status:'Advertencia', name:'Daily-Backup-DEV',       asset:'78 VMs',         tool:'Veeam B&R',  start:'07:30', duration:'1h 02m', size:'480 GB',  dedup:'5.1x' },
+        { id:7, status:'Exitoso',     name:'SharePoint Sites',       asset:'124 sites',      tool:'Veeam M365', start:'04:45', duration:'32m',   size:'210 GB',  dedup:'2.4x' },
+        { id:8, status:'Exitoso',     name:'Azure-SQL-DBs',          asset:'34 databases',   tool:'Veeam Azure',start:'06:00', duration:'18m',   size:'95 GB',   dedup:'3.9x' },
+        { id:9, status:'Fallido',     name:'srv-db-erp-linux',       asset:'srv-db-erp-01',  tool:'NetWorker',  start:'02:00', duration:'1h 44m', size:'—',      dedup:'—' },
+        { id:10,status:'Exitoso',     name:'OneDrive for Business',  asset:'2,841 usuarios', tool:'Veeam M365', start:'05:00', duration:'48m',   size:'620 GB',  dedup:'1.9x' },
+      ],
+
+      coverageItems: [
+        { label:'VMs VMware',    value:'423',   color:'#073B4C' },
+        { label:'M365 (mbx)',    value:'2,841', color:'#6FB65A' },
+        { label:'Azure VMs',     value:'87',    color:'#2E9BB5' },
+        { label:'K8s Namespaces',value:'34',    color:'#d97706' },
+        { label:'Físicos',       value:'28',    color:'#94a3b8' },
+      ],
+
+      predictiveRisks: [
+        { label: 'Fallo de backup en las próximas 72h',    horizon: 'Horizonte: 72 horas',   pct: 68 },
+        { label: 'Saturación de storage en 14 días',       horizon: 'Horizonte: 14 días',     pct: 74 },
+        { label: 'Incumplimiento de SLA esta semana',      horizon: 'Horizonte: 7 días',      pct: 31 },
+      ],
+
+      restoreScore: 76,
+
+      restoreConfidence: [
+        { label: 'VMs VMware',    pct: 92 },
+        { label: 'Microsoft 365', pct: 98 },
+        { label: 'Azure Cloud',   pct: 88 },
+        { label: 'OpenShift',     pct: 81 },
+        { label: 'Físicos',       pct: 52 },
+      ],
+
+      capacityMetrics: [
+        { icon: '📈', label: 'Crecimiento diario',         value: '3.2 TB/día',   trend: 'warn', delta: '↑ +8%' },
+        { icon: '🗜', label: 'Dedup ratio (tendencia)',     value: '3.6:1',        trend: 'good', delta: '↑ +0.2' },
+        { icon: '📦', label: 'Eficiencia compresión',      value: '41%',          trend: 'good', delta: 'estable' },
+        { icon: '🌡', label: 'Hot/Cold tier efficiency',   value: '68% cold',     trend: 'warn', delta: '↓ -5%' },
+        { icon: '⏳', label: 'Días estimados restantes',   value: '~47 días',     trend: 'crit', delta: '⚠ crítico' },
+        { icon: '☁',  label: 'Cloud egress proyectado',    value: '$320/mes',     trend: 'warn', delta: '↑ +12%' },
+        { icon: '🔧', label: 'Fragmentación repositorio',  value: '23%',          trend: 'warn', delta: 'alta' },
+      ],
+
+      footerServices: [
+        { name: 'Inference',    metric: '1.24s',   ok: true },
+        { name: 'RAG Engine',   metric: '12ms',    ok: true },
+        { name: 'MCP Runtime',  metric: '6/6',     ok: true },
+        { name: 'Streaming',    metric: '99.9%',   ok: true },
+        { name: 'Agente',       metric: '0 err',   ok: true },
+      ],
+
+      quickActions: [
+        '¿Qué jobs fallaron hoy?',
+        '¿Assets sin protección?',
+        'Resumen del score',
+        '¿Cuándo llena el storage?',
+        'Alertas críticas',
+      ],
+
+      knowledgeBases: [
+        { icon:'🖥', name:'Veeam B&R — Documentación técnica', desc:'Manuales, políticas y configuraciones de jobs VMware/Hyper-V', docs:'1,240 docs', updated:'Actualizado hace 2h', status:'Activo' },
+        { icon:'☸', name:'Kasten K10 — Runbooks Kubernetes', desc:'Políticas de backup, PVC mappings y configuraciones de clusters', docs:'380 docs', updated:'Actualizado hace 6h', status:'Activo' },
+        { icon:'✉', name:'Veeam M365 — Políticas Exchange/Teams', desc:'Retenciones, mailboxes y configuraciones de SharePoint', docs:'520 docs', updated:'Actualizado hace 1d', status:'Activo' },
+        { icon:'☁', name:'Azure Backup — Recursos cloud', desc:'VMs, SQL databases y políticas de Azure Recovery Vault', docs:'290 docs', updated:'Actualizado hace 4h', status:'Activo' },
+        { icon:'▪', name:'Dell NetWorker — Guías de servidores físicos', desc:'Clients, grupos de backup, tape libraries y schedules', docs:'410 docs', updated:'Actualizado hace 3d', status:'Activo' },
+        { icon:'📋', name:'Procedimientos internos ZenGroup', desc:'SLAs, escalaciones, runbooks de recuperación y políticas corporativas', docs:'85 docs', updated:'Actualizado hace 1sem', status:'Activo' },
+      ],
+
+      mcpServers: [
+        { icon:'🖥', bg:'#EFF6FF', name:'mcp-veeam-vbr', version:'v2.1', desc:'API REST Veeam B&R · Jobs, VMs, repositorios, restore points', calls:'142', latency:'180ms', ok:true },
+        { icon:'☸', bg:'#F0FDF4', name:'mcp-kasten-k10', version:'v1.3', desc:'API Kasten · Políticas, snapshots, namespaces, clusters', calls:'89', latency:'95ms', ok:true },
+        { icon:'✉', bg:'#FEF9C3', name:'mcp-veeam-m365', version:'v1.8', desc:'API M365 · Mailboxes, SharePoint, OneDrive, Teams', calls:'64', latency:'210ms', ok:true },
+        { icon:'☁', bg:'#F0F9FF', name:'mcp-veeam-azure', version:'v1.5', desc:'Azure REST API · VMs, SQL, Blob, Recovery Vault', calls:'78', latency:'320ms', ok:true },
+        { icon:'▦', bg:'#F8FAFC', name:'mcp-veeam-one', version:'v1.1', desc:'Veeam ONE API · Alarmas, SLA, reportes, assessment', calls:'31', latency:'145ms', ok:true },
+        { icon:'▪', bg:'#FFF5F5', name:'mcp-networker', version:'v1.0', desc:'NetWorker REST API · Clients, jobs, tape libraries', calls:'41', latency:'440ms', ok:false },
+      ],
+
+      liwenServices: [
+        { name:'Inference Engine (vLLM)', ok:true, metric:'p50: 1.24s' },
+        { name:'RAG Engine (Qdrant)', ok:true, metric:'12ms retrieval' },
+        { name:'MCP Runtime', ok:true, metric:'6/6 servidores' },
+        { name:'Agent Orchestrator', ok:true, metric:'0 errores hoy' },
+        { name:'Streaming API', ok:true, metric:'99.9% uptime' },
+        { name:'Token Counter', ok:true, metric:'340K / 1M hoy' },
+      ],
+
+      agentMetrics: [
+        { label:'Consultas respondidas', value:'1,240', pct:82 },
+        { label:'Tasa de resolución', value:'94.3%', pct:94 },
+        { label:'Satisfacción (CSAT)', value:'4.8 / 5.0', pct:96 },
+        { label:'Tokens consumidos', value:'8.4M / 30M', pct:28 },
+        { label:'Tiempo promedio respuesta', value:'1.8s', pct:36 },
+      ],
+
+      securityConfig: [
+        { label:'Autenticación SSO (SAML)', enabled:true, value:'Activo' },
+        { label:'API Key rotación automática', enabled:true, value:'Cada 30 días' },
+        { label:'Audit log completo', enabled:true, value:'Activo' },
+        { label:'TLS 1.3 en tránsito', enabled:true, value:'Activo' },
+        { label:'Datos en reposo cifrados', enabled:true, value:'AES-256' },
+        { label:'PII redaction', enabled:true, value:'Activo' },
+        { label:'Rate limiting', enabled:true, value:'60 req/min' },
+        { label:'IP whitelist', enabled:false, value:'Desactivado' },
+      ],
+
+      infraSelected: null,
+      infraTab: 'vmware',  // tabs: vmware | openshift | fisicos | m365 | azure
+
+      k8sNamespaces: [
+        { name:'ns-production',  cluster:'cl-prod', policy:'daily-prod-30d',  pvcs:'48', lastSnap:'Hoy 07:02', status:'OK' },
+        { name:'ns-monitoring',  cluster:'cl-prod', policy:'daily-prod-30d',  pvcs:'8',  lastSnap:'Hoy 07:03', status:'OK' },
+        { name:'ns-ingress',     cluster:'cl-prod', policy:'daily-prod-30d',  pvcs:'2',  lastSnap:'Hoy 07:03', status:'OK' },
+        { name:'ns-databases',   cluster:'cl-prod', policy:'daily-prod-30d',  pvcs:'24', lastSnap:'Hoy 07:04', status:'OK' },
+        { name:'ns-staging',     cluster:'cl-staging', policy:'—',            pvcs:'18', lastSnap:'—',         status:'Sin politica' },
+        { name:'ns-qa',          cluster:'cl-staging', policy:'—',            pvcs:'12', lastSnap:'—',         status:'Sin politica' },
+        { name:'ns-test-1',      cluster:'cl-staging', policy:'—',            pvcs:'6',  lastSnap:'—',         status:'Sin politica' },
+        { name:'ns-test-2',      cluster:'cl-staging', policy:'—',            pvcs:'4',  lastSnap:'—',         status:'Sin politica' },
+        { name:'ns-dr-prod',     cluster:'cl-dr',   policy:'daily-dr-7d',     pvcs:'48', lastSnap:'Hoy 07:30', status:'OK' },
+        { name:'ns-dr-databases',cluster:'cl-dr',   policy:'daily-dr-7d',     pvcs:'22', lastSnap:'Hoy 07:31', status:'OK' },
+      ],
+
+      physicalServers: [
+        { name:'srv-oracle-prod-01', os:'RHEL 8.6',          role:'Oracle DB Produccion',   lastBackup:'—',              size:'3.2 TB', status:'Error' },
+        { name:'srv-db-erp-linux',   os:'RHEL 8.4',          role:'ERP Backend DB',         lastBackup:'—',              size:'1.8 TB', status:'Error' },
+        { name:'srv-app-legacy-03',  os:'Windows Server 2016',role:'App legado',             lastBackup:'Hace 3 dias',    size:'420 GB', status:'Error' },
+        { name:'srv-file-01',        os:'Windows Server 2022',role:'File server corporativo',lastBackup:'Hoy 02:00',      size:'2.1 TB', status:'OK' },
+        { name:'srv-dc-prod-01',     os:'Windows Server 2022',role:'Domain Controller',      lastBackup:'Hoy 02:30',      size:'180 GB', status:'OK' },
+        { name:'srv-dc-prod-02',     os:'Windows Server 2022',role:'Domain Controller',      lastBackup:'Hoy 02:30',      size:'180 GB', status:'OK' },
+        { name:'srv-mail-01',        os:'Windows Server 2019',role:'SMTP Relay',             lastBackup:'Hoy 03:00',      size:'310 GB', status:'OK' },
+        { name:'srv-backup-01',      os:'Windows Server 2022',role:'Veeam Proxy',            lastBackup:'Hoy 01:00',      size:'95 GB',  status:'OK' },
+        { name:'srv-nas-01',         os:'TrueNAS',            role:'NAS Storage',            lastBackup:'—',              size:'—',      status:'Sin agente' },
+        { name:'srv-hp-prod-05',     os:'RHEL 7.9',           role:'Middleware SAP',         lastBackup:'—',              size:'—',      status:'Sin agente' },
+        { name:'srv-ibm-p9-01',      os:'AIX 7.2',            role:'IBM Power — AS400',      lastBackup:'—',              size:'—',      status:'Sin agente' },
+      ],
+
+      azureRegions: [
+        { name:'East US',         desc:'Produccion principal · suscripcion PROD',  protected:48, total:52 },
+        { name:'West Europe',     desc:'DR site · suscripcion DR',                 protected:22, total:25 },
+        { name:'Canada Central',  desc:'Cumplimiento de datos Canada',             protected:17, total:25 },
+      ],
+
+      infraClusters: [
+        { name:'CL-PROD-VMW', type:'VMware vSphere 8.0 · 4 hosts', vms:210, protected:204, issues:1, ok:true },
+        { name:'CL-DR-VMW',   type:'VMware vSphere 8.0 · 2 hosts', vms:140, protected:132, issues:0, ok:true },
+        { name:'CL-DEV-VMW',  type:'VMware vSphere 7.0 · 3 hosts', vms:95,  protected:72,  issues:3, ok:false },
+        { name:'HV-PROD-01',  type:'Hyper-V Server 2022 · 1 host', vms:20,  protected:15,  issues:0, ok:false },
+      ],
+
+      infraVMs: [
+        { name:'vm-prod-sql-01',    cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:14',  rpo:'4',  size:'320 GB' },
+        { name:'vm-prod-erp-01',    cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:14',  rpo:'4',  size:'180 GB' },
+        { name:'vm-prod-erp-02',    cluster:'CL-PROD-VMW', status:'Warning', lastBackup:'Ayer 08:20', rpo:'26', size:'180 GB' },
+        { name:'vm-prod-web-01',    cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:15',  rpo:'4',  size:'95 GB'  },
+        { name:'vm-prod-web-02',    cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:15',  rpo:'4',  size:'95 GB'  },
+        { name:'vm-prod-dc-01',     cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:14',  rpo:'4',  size:'60 GB'  },
+        { name:'vm-prod-app-01',    cluster:'CL-PROD-VMW', status:'OK',      lastBackup:'Hoy 06:16',  rpo:'4',  size:'140 GB' },
+        { name:'vm-dr-sql-01',      cluster:'CL-DR-VMW',   status:'OK',      lastBackup:'Hoy 06:30',  rpo:'4',  size:'310 GB' },
+        { name:'vm-dr-erp-01',      cluster:'CL-DR-VMW',   status:'OK',      lastBackup:'Hoy 06:31',  rpo:'4',  size:'175 GB' },
+        { name:'vm-dr-web-01',      cluster:'CL-DR-VMW',   status:'OK',      lastBackup:'Hoy 06:31',  rpo:'4',  size:'90 GB'  },
+        { name:'vm-dev-app-01',     cluster:'CL-DEV-VMW',  status:'None',    lastBackup:'—',          rpo:'—',  size:'80 GB'  },
+        { name:'vm-dev-app-02',     cluster:'CL-DEV-VMW',  status:'None',    lastBackup:'—',          rpo:'—',  size:'80 GB'  },
+        { name:'vm-dev-db-01',      cluster:'CL-DEV-VMW',  status:'Warning', lastBackup:'Hace 3 días',rpo:'72', size:'120 GB' },
+        { name:'vm-dev-test-01',    cluster:'CL-DEV-VMW',  status:'None',    lastBackup:'—',          rpo:'—',  size:'45 GB'  },
+        { name:'vm-dev-test-02',    cluster:'CL-DEV-VMW',  status:'OK',      lastBackup:'Hoy 07:00',  rpo:'8',  size:'45 GB'  },
+        { name:'hv-prod-filesvr',   cluster:'HV-PROD-01',  status:'OK',      lastBackup:'Hoy 05:50',  rpo:'4',  size:'210 GB' },
+        { name:'hv-prod-print',     cluster:'HV-PROD-01',  status:'None',    lastBackup:'—',          rpo:'—',  size:'40 GB'  },
+      ],
+
+      infraJobs: [
+        { status:'Exitoso',     name:'Daily-Backup-PROD',   type:'Backup incremental', start:'06:14', duration:'2h 18m', vms:'204', data:'2.4 TB' },
+        { status:'Exitoso',     name:'Daily-Backup-DR',     type:'Backup incremental', start:'06:30', duration:'1h 44m', vms:'132', data:'1.6 TB' },
+        { status:'Advertencia', name:'Daily-Backup-DEV',    type:'Backup incremental', start:'07:00', duration:'1h 02m', vms:'69/72',data:'480 GB' },
+        { status:'Exitoso',     name:'HV-PROD-Backup',      type:'Backup incremental', start:'05:50', duration:'28m',   vms:'15',  data:'280 GB' },
+        { status:'Exitoso',     name:'Weekly-Full-PROD',    type:'Backup completo',    start:'Dom 22:00', duration:'6h 10m', vms:'204', data:'18.4 TB' },
+        { status:'Exitoso',     name:'Replication-PROD-DR', type:'Replicación VM',     start:'08:00', duration:'45m',   vms:'12',  data:'890 GB' },
+      ],
+
+      agentTools: [
+        { icon:'🔍', name:'query_backup_jobs', scope:'Lectura', enabled:true },
+        { icon:'📊', name:'get_protection_score', scope:'Lectura', enabled:true },
+        { icon:'⚠', name:'list_active_alerts', scope:'Lectura', enabled:true },
+        { icon:'💾', name:'check_storage_capacity', scope:'Lectura', enabled:true },
+        { icon:'🔄', name:'get_rpo_rto_status', scope:'Lectura', enabled:true },
+        { icon:'📋', name:'generate_report', scope:'Escritura', enabled:true },
+        { icon:'🎫', name:'create_itsm_ticket', scope:'Escritura', enabled:true },
+        { icon:'▶', name:'trigger_backup_job', scope:'Ejecución', enabled:false },
+      ],
+
+      sendMessage(text) {
+        if (!text || !text.trim()) return;
+        var t = text.trim();
+        this.chatInput = '';
+        this.chatMessages.push({ id: Date.now(), role: 'user', content: t });
+        this.aiTyping = true;
+        this.$nextTick(() => this.scrollChat());
+        var self = this;
+        setTimeout(function() {
+          self.aiTyping = false;
+          var r = getAIResponse(t);
+          self.chatMessages.push({ id: Date.now() + 1, role: 'ai', content: r });
+          self.$nextTick(function() { self.scrollChat(); });
+        }, 1200);
+      },
+
+      closeToolModal() {
+        this.selectedTool = null;
+        this.modalState = 'idle';
+        this.thinkingSteps = [];
+        this.thinkingIdx = -1;
+        this.analysisResult = '';
+      },
+
+      runAnalysis() {
+        var self = this;
+        var steps = (this.selectedTool.steps || []).map(function(s) {
+          return { label: s.label, result: s.result, done: false };
+        });
+        self.thinkingSteps = steps;
+        self.thinkingIdx = 0;
+        self.modalState = 'thinking';
+        self.analysisResult = '';
+
+        function tick(i) {
+          if (i >= steps.length) {
+            setTimeout(function() {
+              self.analysisResult = self.selectedTool.analysis || '';
+              self.modalState = 'done';
+            }, 400);
+            return;
+          }
+          setTimeout(function() {
+            self.thinkingIdx = i;
+            setTimeout(function() {
+              self.thinkingSteps[i].done = true;
+              tick(i + 1);
+            }, 700);
+          }, i === 0 ? 0 : 300);
+        }
+        tick(0);
+      },
+
+      scrollChat() {
+        const el = this.$refs.chatMessages;
+        if (el) el.scrollTop = el.scrollHeight;
+      },
+
+      init() {
+        let s = 0;
+        const iv = setInterval(() => {
+          s = Math.min(s + 2, 82);
+          this.score = s;
+          if (s >= 82) clearInterval(iv);
+        }, 25);
+
+        this.chatMessages.push({
+          id: 1, role:'ai',
+          content: '¡Hola! Soy el agente AI de <strong>ZenShield</strong>, conectado a las 6 herramientas de backup de tu organización.<br><br>Puedo responder preguntas sobre el estado de tus respaldos, analizar alertas y proyectar capacidad. ¿En qué te ayudo?'
+        });
+
+        this.$nextTick(() => {
+          this.initJobsChart();
+          this.initCapacityChart();
+          this.initCoverageChart();
+        });
+      },
+
+      initJobsChart() {
+        const ctx = document.getElementById('jobsChart');
+        if (!ctx) return;
+        this.jobsChartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],
+            datasets: [
+              { label:'Exitoso',     data:[820,843,798,861,834,412,847], backgroundColor:'rgba(22,163,74,.55)',  borderRadius:2 },
+              { label:'Advertencia', data:[12,8,15,9,11,4,9],            backgroundColor:'rgba(217,119,6,.6)',   borderRadius:2 },
+              { label:'Fallido',     data:[3,5,2,4,2,1,3],               backgroundColor:'rgba(220,38,38,.55)',  borderRadius:2 },
+            ]
+          },
+          options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{ display:false } },
+            scales:{
+              x:{ stacked:true, grid:{ display:false }, ticks:{ font:{ size:11 }, color:'#94a3b8' } },
+              y:{ stacked:true, grid:{ color:'#f1f5f9' }, ticks:{ font:{ size:11 }, color:'#94a3b8' }, border:{ display:false } }
+            },
+            animation:{ duration:500 }
+          }
+        });
+      },
+
+      updateJobsChart() {
+        if (!this.jobsChartInstance) return;
+        const configs = {
+          '24h':{ labels:['00h','04h','06h','08h','10h','12h','14h','16h','18h','20h','22h'],
+            d:[[12,145,210,180,95,110,88,76,45,32,12],[0,1,2,1,0,1,1,0,1,0,0],[0,1,0,0,0,0,1,0,0,0,0]] },
+          '7d': { labels:['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],
+            d:[[820,843,798,861,834,412,847],[12,8,15,9,11,4,9],[3,5,2,4,2,1,3]] },
+          '30d':{ labels:['Sem 1','Sem 2','Sem 3','Sem 4'],
+            d:[[5800,5920,5710,5940],[62,55,71,48],[18,22,15,12]] },
+        };
+        const c = configs[this.jobRange];
+        this.jobsChartInstance.data.labels = c.labels;
+        ['Exitoso','Advertencia','Fallido'].forEach((l,i) => {
+          this.jobsChartInstance.data.datasets[i].data = c.d[i];
+        });
+        this.jobsChartInstance.update();
+      },
+
+      initCapacityChart() {
+        const ctx = document.getElementById('capacityChart');
+        if (!ctx) return;
+        new Chart(ctx, {
+          type:'line',
+          data:{
+            labels:['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep'],
+            datasets:[
+              { label:'Real', data:[98,105,112,121,129,136,142,null,null],
+                borderColor:'#073B4C', backgroundColor:'rgba(7,59,76,.06)',
+                fill:true, tension:.4, pointRadius:3, pointBackgroundColor:'#073B4C', borderWidth:2 },
+              { label:'Proyección', data:[null,null,null,null,null,null,142,151,161],
+                borderColor:'#d97706', backgroundColor:'transparent',
+                fill:false, tension:.4, borderDash:[4,3], pointRadius:3, pointBackgroundColor:'#d97706', borderWidth:1.5 },
+              { label:'Límite', data:[200,200,200,200,200,200,200,200,200],
+                borderColor:'#ef4444', fill:false, pointRadius:0, borderDash:[2,3], borderWidth:1.5 }
+            ]
+          },
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{ display:false } },
+            scales:{
+              x:{ grid:{ display:false }, ticks:{ font:{ size:11 }, color:'#94a3b8' }, border:{ display:false } },
+              y:{ grid:{ color:'#f8fafc', lineWidth:1 }, ticks:{ font:{ size:11 }, color:'#94a3b8', callback: v=>v+' TB' }, border:{ display:false } }
+            }
+          }
+        });
+      },
+
+      initCoverageChart() {
+        const ctx = document.getElementById('coverageChart');
+        if (!ctx) return;
+        new Chart(ctx, {
+          type:'doughnut',
+          data:{
+            labels:['VMs VMware','M365','Azure','K8s','Físicos'],
+            datasets:[{
+              data:[423,2841,87,34,28],
+              backgroundColor:['#073B4C','#6FB65A','#2E9BB5','#d97706','#94a3b8'],
+              borderWidth:2, borderColor:'#fff'
+            }]
+          },
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{ display:false } },
+            cutout:'68%'
+          }
+        });
+      }
+    }
+  }
+  </script>
+</body>
+</html>
